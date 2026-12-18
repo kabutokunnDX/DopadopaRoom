@@ -2,9 +2,10 @@ FROM node:22-slim
 
 WORKDIR /app
 
-# Install production dependencies needed by the WebSocket & Express server
-COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+# Install only runtime packages required by the WebSocket & Express server
+# (avoids frontend Vite/esbuild peer dependency conflicts and keeps the image minimal)
+RUN printf '{"name":"dopadoparoom-ws","private":true,"type":"module"}\n' > package.json \
+  && npm install --no-audit --no-fund express@^4.21.2 ws@^8.23.2
 
 # Copy server entrypoint, game engine shared modules, and Firebase config
 COPY server.ts tsconfig.json firebase-applet-config.json ./
