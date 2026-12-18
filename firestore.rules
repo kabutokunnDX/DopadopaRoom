@@ -1,0 +1,542 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'danieru.hakka@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+        'createdAt',
+        'clientTimestampMs',
+        'dateKey',
+        'hour',
+        'deviceType',
+        'touchEnabled',
+        'viewport',
+        'language',
+        'pagePath',
+        'sessionId'
+      ])
+      && data.keys().hasOnly([
+        'createdAt',
+        'clientTimestampMs',
+        'dateKey',
+        'hour',
+        'deviceType',
+        'touchEnabled',
+        'viewport',
+        'language',
+        'pagePath',
+        'sessionId',
+        'ip',
+        'deviceId',
+        'gameId'
+      ])
+      && data.createdAt is timestamp
+      && data.clientTimestampMs is number
+      && data.clientTimestampMs >= 1700000000000
+      && data.clientTimestampMs <= 4102444800000
+      && data.dateKey is string
+      && data.dateKey.size() == 10
+      && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && data.hour is number
+      && data.hour >= 0
+      && data.hour <= 23
+      && data.deviceType is string
+      && data.deviceType.size() <= 16
+      && data.deviceType in ['pc', 'mobile']
+      && data.touchEnabled is bool
+      && data.viewport is string
+      && data.viewport.size() >= 3
+      && data.viewport.size() <= 24
+      && data.viewport.matches('^[0-9]{2,5}x[0-9]{2,5}$')
+      && data.language is string
+      && data.language.size() >= 2
+      && data.language.size() <= 24
+      && data.language.matches('^[a-zA-Z0-9_-]+$')
+      && data.pagePath is string
+      && data.pagePath.size() >= 1
+      && data.pagePath.size() <= 64
+      && data.pagePath.matches('^/[a-zA-Z0-9_./-]*$')
+      && data.sessionId is string
+      && data.sessionId.size() >= 8
+      && data.sessionId.size() <= 64
+      && data.sessionId.matches('^[a-zA-Z0-9_-]+$')
+      && (!('ip' in data) || (
+        data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:_-]+$')
+      ))
+      && (!('deviceId' in data) || (
+        data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+      ))
+      && (!('gameId' in data) || (
+        data.gameId is string
+        && data.gameId.size() >= 1
+        && data.gameId.size() <= 64
+        && data.gameId.matches('^[a-zA-Z0-9_\\-]+$')
+      ));
+    }
+
+    function isValidClearRecord(data) {
+      return data.keys().hasAll([
+        'createdAt',
+        'timeSec',
+        'score',
+        'kills',
+        'totalEnemies',
+        'treasures',
+        'totalTreasures',
+        'deviceType',
+        'touchEnabled',
+        'rbMode',
+        'sessionId',
+        'note'
+      ])
+      && data.keys().hasOnly([
+        'createdAt',
+        'timeSec',
+        'score',
+        'kills',
+        'totalEnemies',
+        'treasures',
+        'totalTreasures',
+        'deviceType',
+        'touchEnabled',
+        'rbMode',
+        'sessionId',
+        'ip',
+        'deviceId',
+        'note'
+      ])
+      && data.createdAt is timestamp
+      && data.timeSec is number
+      && data.timeSec > 0
+      && data.timeSec <= 86400
+      && data.score is number
+      && data.score >= 0
+      && data.score <= 10000000
+      && data.kills is number
+      && data.kills >= 0
+      && data.kills <= 1000
+      && data.totalEnemies is number
+      && data.totalEnemies >= 1
+      && data.totalEnemies <= 1000
+      && data.kills <= data.totalEnemies
+      && data.treasures is number
+      && data.treasures >= 0
+      && data.treasures <= 1000
+      && data.totalTreasures is number
+      && data.totalTreasures >= 0
+      && data.totalTreasures <= 1000
+      && data.treasures <= data.totalTreasures
+      && data.deviceType is string
+      && data.deviceType.size() <= 16
+      && data.deviceType in ['pc', 'mobile']
+      && data.touchEnabled is bool
+      && data.rbMode is bool
+      && data.sessionId is string
+      && data.sessionId.size() >= 8
+      && data.sessionId.size() <= 64
+      && data.sessionId.matches('^[a-zA-Z0-9_-]+$')
+      && (!('ip' in data) || (
+        data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:_-]+$')
+      ))
+      && (!('deviceId' in data) || (
+        data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+      ))
+      && data.note is string
+      && data.note.size() <= 120;
+    }
+
+    function isValidBanGate(data) {
+      return data.keys().hasAll(['banned', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['banned', 'updatedAt', 'updatedBy'])
+        && data.banned is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidIpMark(data) {
+      return data.keys().hasAll(['ip', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['ip', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.ip is string
+        && data.ip.size() >= 1
+        && data.ip.size() <= 64
+        && data.ip.matches('^[a-zA-Z0-9.:/*_-]+$')
+        && data.marked is bool
+        && data.label is string
+        && data.label.size() <= 40
+        && data.note is string
+        && data.note.size() <= 200
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidDeviceMark(data) {
+      return data.keys().hasAll(['deviceId', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['deviceId', 'marked', 'label', 'note', 'updatedAt', 'updatedBy'])
+        && data.deviceId is string
+        && data.deviceId.size() >= 8
+        && data.deviceId.size() <= 64
+        && data.deviceId.matches('^[a-zA-Z0-9_-]+$')
+        && data.marked is bool
+        && data.label is string
+        && data.label.size() <= 40
+        && data.note is string
+        && data.note.size() <= 200
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidGameConfig(data) {
+      return data.keys().hasAll(['gameId', 'enabled', 'disabledReason', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['gameId', 'enabled', 'disabledReason', 'displayName', 'updatedAt', 'updatedBy'])
+        && data.gameId is string
+        && data.gameId.size() >= 1
+        && data.gameId.size() <= 64
+        && data.gameId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.enabled is bool
+        && data.disabledReason is string
+        && data.disabledReason.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 40))
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidArenaCommon(c) {
+      return c is map
+        && c.keys().hasAll(['hp', 'atkDmg', 'atkCd', 'atkRange', 'dodgeCd', 'dodgeDur', 'dodgeSpd', 'dodgeInv'])
+        && c.keys().hasOnly(['hp', 'atkDmg', 'atkCd', 'atkRange', 'dodgeCd', 'dodgeDur', 'dodgeSpd', 'dodgeInv'])
+        && c.hp is number && c.hp >= 30 && c.hp <= 500
+        && c.atkDmg is number && c.atkDmg >= 1 && c.atkDmg <= 50
+        && c.atkCd is number && c.atkCd >= 6 && c.atkCd <= 120
+        && c.atkRange is number && c.atkRange >= 20 && c.atkRange <= 120
+        && c.dodgeCd is number && c.dodgeCd >= 15 && c.dodgeCd <= 360
+        && c.dodgeDur is number && c.dodgeDur >= 4 && c.dodgeDur <= 40
+        && c.dodgeSpd is number && c.dodgeSpd >= 3 && c.dodgeSpd <= 25
+        && c.dodgeInv is number && c.dodgeInv >= 0 && c.dodgeInv <= 60;
+    }
+
+    function isValidArenaPack0(p) {
+      return p is map
+        && p.keys().hasAll(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1MinFrames', 's1SpanFrames', 's1HitRadius', 's1Stun', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultKnock'])
+        && p.keys().hasOnly(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1MinFrames', 's1SpanFrames', 's1HitRadius', 's1Stun', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultSpdMul', 'ultKnock'])
+        && p.sp is number && p.sp >= 1 && p.sp <= 6
+        && p.s1Cd is number
+        && p.s1Dmg is number
+        && p.s1Spd is number
+        && p.s1MinFrames is number
+        && p.s1SpanFrames is number
+        && p.s1HitRadius is number
+        && p.s1Stun is number
+        && p.s2Cd is number
+        && p.s2Dmg is number
+        && p.s2Radius is number
+        && p.s2Knock is number
+        && p.s2CrateDmg is number
+        && p.ultDur is number
+        && p.ultInterval is number
+        && p.ultDmg is number
+        && p.ultRange is number
+        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 2.5))
+        && p.ultKnock is number;
+    }
+
+    function isValidArenaPack1(p) {
+      return p is map
+        && p.keys().hasAll(['sp', 's1Cd', 's1Spd', 's1MinFrames', 's1SpanFrames', 's2Cd', 's2Dmg', 's2Radius', 's2MinDist', 's2MaxDist', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultWidth', 'ultKnock'])
+        && p.keys().hasOnly(['sp', 's1Cd', 's1Spd', 's1MinFrames', 's1SpanFrames', 's2Cd', 's2Dmg', 's2Radius', 's2MinDist', 's2MaxDist', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultWidth', 'ultSpdMul', 'ultKnock'])
+        && p.sp is number && p.sp >= 1 && p.sp <= 6
+        && p.s1Cd is number
+        && p.s1Spd is number
+        && p.s1MinFrames is number
+        && p.s1SpanFrames is number
+        && p.s2Cd is number
+        && p.s2Dmg is number
+        && p.s2Radius is number
+        && p.s2MinDist is number && p.s2MinDist >= 10 && p.s2MinDist <= 200
+        && p.s2MaxDist is number && p.s2MaxDist >= 80 && p.s2MaxDist <= 650
+        && p.s2MaxDist >= p.s2MinDist + 20
+        && p.s2Knock is number
+        && p.s2CrateDmg is number
+        && p.ultDur is number
+        && p.ultInterval is number
+        && p.ultDmg is number
+        && p.ultRange is number
+        && p.ultWidth is number
+        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 2.5))
+        && p.ultKnock is number;
+    }
+
+    function isValidArenaPack2(p) {
+      return p is map
+        && p.keys().hasAll(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1Radius', 's1Life', 's1DotTicks', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDarkTicks'])
+        && p.keys().hasOnly(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1Radius', 's1Life', 's1DotTicks', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDarkTicks'])
+        && p.sp is number && p.sp >= 1 && p.sp <= 6
+        && p.s1Cd is number
+        && p.s1Dmg is number
+        && p.s1Spd is number
+        && p.s1Radius is number
+        && p.s1Life is number
+        && p.s1DotTicks is number
+        && p.s2Cd is number
+        && p.s2Dmg is number
+        && p.s2Radius is number
+        && p.s2Knock is number
+        && p.s2Stun is number
+        && p.s2CrateDmg is number
+        && p.ultDarkTicks is number;
+    }
+
+    function isValidArenaPack3(p) {
+      return p is map
+        && p.keys().hasAll(['sp', 's1Cd', 's1Dur', 's1SpdMul', 's2Cd', 's2Dmg', 's2Radius', 's2Offset', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRadius', 'ultKnock'])
+        && p.keys().hasOnly(['sp', 's1Cd', 's1Dur', 's1SpdMul', 's1ExitDmg', 's1ExitRadius', 's1ExitKnock', 's1ExitStun', 's1ExitCrateDmg', 's2Cd', 's2Dmg', 's2Radius', 's2Offset', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRadius', 'ultSpdMul', 'ultKnock', 'ultCrateDmg'])
+        && p.sp is number && p.sp >= 1 && p.sp <= 6
+        && p.s1Cd is number && p.s1Cd >= 10 && p.s1Cd <= 1200
+        && p.s1Dur is number && p.s1Dur >= 10 && p.s1Dur <= 600
+        && p.s1SpdMul is number && p.s1SpdMul >= 0 && p.s1SpdMul <= 6
+        && (!('s1ExitDmg' in p) || (p.s1ExitDmg is number && p.s1ExitDmg >= 0 && p.s1ExitDmg <= 200))
+        && (!('s1ExitRadius' in p) || (p.s1ExitRadius is number && p.s1ExitRadius >= 10 && p.s1ExitRadius <= 400))
+        && (!('s1ExitKnock' in p) || (p.s1ExitKnock is number && p.s1ExitKnock >= 0 && p.s1ExitKnock <= 80))
+        && (!('s1ExitStun' in p) || (p.s1ExitStun is number && p.s1ExitStun >= 0 && p.s1ExitStun <= 120))
+        && (!('s1ExitCrateDmg' in p) || (p.s1ExitCrateDmg is number && p.s1ExitCrateDmg >= 0 && p.s1ExitCrateDmg <= 20))
+        && p.s2Cd is number && p.s2Cd >= 10 && p.s2Cd <= 1200
+        && p.s2Dmg is number && p.s2Dmg >= 1 && p.s2Dmg <= 200
+        && p.s2Radius is number && p.s2Radius >= 15 && p.s2Radius <= 400
+        && p.s2Offset is number && p.s2Offset >= 0 && p.s2Offset <= 300
+        && p.s2Knock is number && p.s2Knock >= 0 && p.s2Knock <= 80
+        && p.s2Stun is number && p.s2Stun >= 0 && p.s2Stun <= 150
+        && p.s2CrateDmg is number && p.s2CrateDmg >= 1 && p.s2CrateDmg <= 20
+        && p.ultDur is number && p.ultDur >= 10 && p.ultDur <= 600
+        && p.ultInterval is number && p.ultInterval >= 1 && p.ultInterval <= 60
+        && p.ultDmg is number && p.ultDmg >= 1 && p.ultDmg <= 100
+        && p.ultRadius is number && p.ultRadius >= 10 && p.ultRadius <= 200
+        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 6))
+        && p.ultKnock is number && p.ultKnock >= 0 && p.ultKnock <= 50
+        && (!('ultCrateDmg' in p) || (p.ultCrateDmg is number && p.ultCrateDmg >= 1 && p.ultCrateDmg <= 20));
+    }
+
+    function isValidArenaPack4(p) {
+      return p is map
+        && p.keys().hasAll(['sp', 's1Cd', 's1Dur', 's1FireInterval', 's1OrbitRadius', 's1OrbitSpd', 's1OrbitDmg', 's1OrbitKnock', 's1OrbitHitCd', 's1ShotDmg', 's1ShotSpd', 's1ShotRadius', 's1ShotLife', 's1ShotKnock', 's1CrateDmg', 's2Cd', 's2Dur', 's2SpdMul', 'ultMinDist', 'ultMaxDist', 'ultDur', 'ultInterval', 'ultDmg', 'ultPullRadius', 'ultPullForce', 'ultCoreRadius', 'ultCrateDmg'])
+        && p.keys().hasOnly(['sp', 's1Cd', 's1Dur', 's1FireInterval', 's1OrbitRadius', 's1OrbitSpd', 's1OrbitDmg', 's1OrbitKnock', 's1OrbitHitCd', 's1ShotDmg', 's1ShotSpd', 's1ShotRadius', 's1ShotLife', 's1ShotKnock', 's1CrateDmg', 's2Cd', 's2Dur', 's2SpdMul', 'ultMinDist', 'ultMaxDist', 'ultDur', 'ultInterval', 'ultDmg', 'ultPullRadius', 'ultPullForce', 'ultCoreRadius', 'ultCrateDmg'])
+        && p.sp is number && p.sp >= 1 && p.sp <= 6
+        && p.s1Cd is number && p.s1Cd >= 20 && p.s1Cd <= 600
+        && p.s1Dur is number && p.s1Dur >= 60 && p.s1Dur <= 900
+        && p.s1FireInterval is number && p.s1FireInterval >= 5 && p.s1FireInterval <= 120
+        && p.s1OrbitRadius is number && p.s1OrbitRadius >= 20 && p.s1OrbitRadius <= 120
+        && p.s1OrbitSpd is number && p.s1OrbitSpd >= 0.01 && p.s1OrbitSpd <= 0.3
+        && p.s1OrbitDmg is number && p.s1OrbitDmg >= 1 && p.s1OrbitDmg <= 80
+        && p.s1OrbitKnock is number && p.s1OrbitKnock >= 0 && p.s1OrbitKnock <= 40
+        && p.s1OrbitHitCd is number && p.s1OrbitHitCd >= 6 && p.s1OrbitHitCd <= 90
+        && p.s1ShotDmg is number && p.s1ShotDmg >= 1 && p.s1ShotDmg <= 100
+        && p.s1ShotSpd is number && p.s1ShotSpd >= 2 && p.s1ShotSpd <= 22
+        && p.s1ShotRadius is number && p.s1ShotRadius >= 5 && p.s1ShotRadius <= 36
+        && p.s1ShotLife is number && p.s1ShotLife >= 15 && p.s1ShotLife <= 240
+        && p.s1ShotKnock is number && p.s1ShotKnock >= 0 && p.s1ShotKnock <= 40
+        && p.s1CrateDmg is number && p.s1CrateDmg >= 0 && p.s1CrateDmg <= 10
+        && p.s2Cd is number && p.s2Cd >= 20 && p.s2Cd <= 600
+        && p.s2Dur is number && p.s2Dur >= 20 && p.s2Dur <= 480
+        && p.s2SpdMul is number && p.s2SpdMul >= 1.05 && p.s2SpdMul <= 3.5
+        && p.ultMinDist is number && p.ultMinDist >= 0 && p.ultMinDist <= 200
+        && p.ultMaxDist is number && p.ultMaxDist >= 80 && p.ultMaxDist <= 550
+        && p.ultMaxDist >= p.ultMinDist + 20
+        && p.ultDur is number && p.ultDur >= 30 && p.ultDur <= 600
+        && p.ultInterval is number && p.ultInterval >= 2 && p.ultInterval <= 60
+        && p.ultDmg is number && p.ultDmg >= 1 && p.ultDmg <= 80
+        && p.ultPullRadius is number && p.ultPullRadius >= 60 && p.ultPullRadius <= 450
+        && p.ultPullForce is number && p.ultPullForce >= 0.2 && p.ultPullForce <= 8
+        && p.ultCoreRadius is number && p.ultCoreRadius >= 12 && p.ultCoreRadius <= 120
+        && p.ultCrateDmg is number && p.ultCrateDmg >= 0 && p.ultCrateDmg <= 10;
+    }
+
+    function isValidArenaBalance(data) {
+      return data.keys().hasAll(['common', 'pack0', 'pack1', 'pack2', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['common', 'pack0', 'pack1', 'pack2', 'pack3', 'pack4', 'updatedAt', 'updatedBy'])
+        && isValidArenaCommon(data.common)
+        && isValidArenaPack0(data.pack0)
+        && isValidArenaPack1(data.pack1)
+        && isValidArenaPack2(data.pack2)
+        && (!('pack3' in data) || isValidArenaPack3(data.pack3))
+        && (!('pack4' in data) || isValidArenaPack4(data.pack4))
+        && data.updatedAt is timestamp
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Collection Rules ---
+    match /accessLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidAccessLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /clearRecords/{recordId} {
+      allow get: if isValidId(recordId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(recordId)
+        && isValidClearRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().note == '';
+      allow update: if isValidId(recordId)
+        && isAdmin()
+        && isValidClearRecord(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['note']);
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /ipBans/{ipKey} {
+      allow get: if isValidId(ipKey) && ipKey != 'ip_unknown';
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && isValidId(ipKey)
+        && ipKey != 'ip_unknown'
+        && isValidBanGate(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(ipKey) && isAdmin();
+    }
+
+    match /ipMarks/{ipKey} {
+      allow get: if isValidId(ipKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && isValidId(ipKey)
+        && ipKey != 'ip_unknown'
+        && isValidIpMark(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(ipKey) && isAdmin();
+    }
+
+    match /deviceBans/{deviceId} {
+      allow get: if isValidId(deviceId) && deviceId != 'dev_unknown';
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && isValidId(deviceId)
+        && deviceId != 'dev_unknown'
+        && isValidBanGate(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    match /deviceMarks/{deviceId} {
+      allow get: if isValidId(deviceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && isValidId(deviceId)
+        && deviceId != 'dev_unknown'
+        && isValidDeviceMark(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    match /gameConfigs/{gameId} {
+      allow get: if isValidId(gameId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(gameId)
+        && isValidGameConfig(incoming())
+        && incoming().gameId == gameId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(gameId)
+        && isValidGameConfig(incoming())
+        && incoming().gameId == gameId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'disabledReason', 'displayName', 'updatedAt', 'updatedBy'])
+        && isAdmin();
+      allow delete: if isValidId(gameId) && isAdmin();
+    }
+
+    match /arenaBalance/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(configId)
+        && configId == 'brawl_arena_online'
+        && isValidArenaBalance(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(configId)
+        && configId == 'brawl_arena_online'
+        && isValidArenaBalance(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['common', 'pack0', 'pack1', 'pack2', 'pack3', 'pack4', 'updatedAt', 'updatedBy'])
+        && isAdmin();
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

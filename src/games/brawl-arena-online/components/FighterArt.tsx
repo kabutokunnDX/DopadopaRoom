@@ -1,0 +1,81 @@
+import React from 'react';
+
+interface FighterArtProps {
+  packId: number;
+  size?: number;
+}
+
+export const FighterArt: React.FC<FighterArtProps> = ({ packId, size = 64 }) => {
+  if (packId === 0) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#2A1219" stroke="#E11D48" strokeWidth="2" />
+        <path d="M22 30 L8 22 M22 44 L9 54" stroke="#FB7185" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="40" cy="40" r="20" fill="#E11D48" stroke="#FFFFFF" strokeWidth="2.5" />
+        <circle cx="45" cy="40" r="6" fill="#FEF08A" />
+        <circle cx="56" cy="22" r="9.5" fill="#FFE4C4" stroke="#FB7185" strokeWidth="3" />
+        <circle cx="56" cy="58" r="9.5" fill="#FFE4C4" stroke="#FB7185" strokeWidth="3" />
+      </svg>
+    );
+  }
+
+  if (packId === 1) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#101D36" stroke="#2563EB" strokeWidth="2" />
+        <path d="M26 16 L46 25 L46 55 L26 64 Z" fill="#1E3A8A" />
+        <circle cx="40" cy="40" r="20" fill="#2563EB" stroke="#E0F2FE" strokeWidth="2.5" />
+        <rect x="44" y="29" width="10" height="22" rx="3" fill="#38BDF8" />
+        <circle cx="56" cy="23" r="7.5" fill="#BAE6FD" />
+        <circle cx="58" cy="56" r="9" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="2.5" />
+      </svg>
+    );
+  }
+
+  if (packId === 2) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#1F1233" stroke="#9333EA" strokeWidth="2" />
+        <circle cx="40" cy="40" r="29" stroke="#C084FC" strokeWidth="1.5" strokeDasharray="5 5" />
+        <circle cx="40" cy="40" r="20" fill="#9333EA" stroke="#F3E8FF" strokeWidth="2.5" />
+        <path d="M20 29 L48 40 L20 51 Z" fill="#581C87" />
+        <circle cx="57" cy="22" r="8" fill="#D8B4FE" />
+        <circle cx="57" cy="58" r="8" fill="#D8B4FE" />
+      </svg>
+    );
+  }
+
+  if (packId === 3) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#271409" stroke="#92400E" strokeWidth="2" />
+        <circle cx="40" cy="40" r="29" stroke="#D97706" strokeWidth="1.5" strokeDasharray="6 4" />
+        <circle cx="40" cy="40" r="20" fill="#92400E" stroke="#FDE68A" strokeWidth="2.5" />
+        <rect x="44" y="31" width="9" height="18" rx="2" fill="#FEF3C7" />
+        <path d="M49 16 L67 24 L49 32 Z" fill="#D97706" stroke="#FEF3C7" strokeWidth="1.8" />
+        <path d="M49 48 L67 56 L49 64 Z" fill="#D97706" stroke="#FEF3C7" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+      <circle cx="40" cy="40" r="36" fill="#05070B" stroke="#475569" strokeWidth="2" />
+      <ellipse
+        cx="40"
+        cy="40"
+        rx="32"
+        ry="11"
+        transform="rotate(-24 40 40)"
+        stroke="#A78BFA"
+        strokeWidth="2.4"
+      />
+      <circle cx="40" cy="40" r="19" fill="#090D14" stroke="#E2E8F0" strokeWidth="2.4" />
+      <circle cx="40" cy="40" r="12" fill="#020408" stroke="#FBBF24" strokeWidth="1.5" />
+      <circle cx="44" cy="39" r="4" fill="#C4B5FD" />
+      <circle cx="17" cy="24" r="5" fill="#1E1B4B" stroke="#38BDF8" strokeWidth="1.8" />
+      <circle cx="64" cy="54" r="5" fill="#1E1B4B" stroke="#FBBF24" strokeWidth="1.8" />
+      <circle cx="58" cy="19" r="4.5" fill="#1E1B4B" stroke="#A78BFA" strokeWidth="1.8" />
+    </svg>
+  );
+};

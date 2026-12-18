@@ -1,0 +1,387 @@
+import React, { useMemo, useState } from 'react';
+import { RefreshCw, RotateCcw, Save, Sliders } from 'lucide-react';
+import {
+  ARENA_BALANCE_LIMITS,
+  DEFAULT_ARENA_BALANCE,
+  type ArenaBalanceConfig,
+  type BalanceRange,
+} from '../games/brawl-arena-online/shared/balance';
+
+interface ArenaBalanceTabProps {
+  draft: ArenaBalanceConfig;
+  savedConfig: ArenaBalanceConfig;
+  updatedAtMs: number;
+  updatedBy: string;
+  busy: boolean;
+  notice: string | null;
+  onChange: (next: ArenaBalanceConfig) => void;
+  onSave: () => void;
+  onResetDefaults: () => void;
+  onReloadFromDb: () => void;
+}
+
+type SectionKey = keyof ArenaBalanceConfig;
+
+interface FieldMeta {
+  key: string;
+  label: string;
+  unit?: string;
+}
+
+const SECTION_META: Array<{
+  id: SectionKey;
+  title: string;
+  subtitle: string;
+  fields: FieldMeta[];
+}> = [
+  {
+    id: 'common',
+    title: '共通ステータス・基礎アクション',
+    subtitle: '全ファイター共通のHP・通常攻撃・回避設定',
+    fields: [
+      { key: 'hp', label: '基礎HP' },
+      { key: 'atkDmg', label: '通常攻撃ダメージ' },
+      { key: 'atkCd', label: '通常攻撃クールダウン', unit: 'F' },
+      { key: 'atkRange', label: '通常攻撃リーチ', unit: 'px' },
+      { key: 'dodgeCd', label: '回避クールダウン', unit: 'F' },
+      { key: 'dodgeDur', label: '回避移動フレーム', unit: 'F' },
+      { key: 'dodgeSpd', label: '回避速度' },
+      { key: 'dodgeInv', label: '回避無敵フレーム', unit: 'F' },
+    ],
+  },
+  {
+    id: 'pack0',
+    title: 'ブレイザー（紅蓮拳士）',
+    subtitle: '近接・突進・爆発・連打パンチ',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 突進 CD', unit: 'F' },
+      { key: 's1Dmg', label: 'S1 ダメージ' },
+      { key: 's1Spd', label: 'S1 突進速度' },
+      { key: 's1MinFrames', label: 'S1 最短フレーム', unit: 'F' },
+      { key: 's1SpanFrames', label: 'S1 可変幅フレーム', unit: 'F' },
+      { key: 's1HitRadius', label: 'S1 当たり判定半径', unit: 'px' },
+      { key: 's1Stun', label: 'S1 スタン時間', unit: 'F' },
+      { key: 's2Cd', label: 'S2 爆発 CD', unit: 'F' },
+      { key: 's2Dmg', label: 'S2 ダメージ' },
+      { key: 's2Radius', label: 'S2 爆発半径', unit: 'px' },
+      { key: 's2Knock', label: 'S2 ノックバック' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultDur', label: 'ULT 持続フレーム', unit: 'F' },
+      { key: 'ultInterval', label: 'ULT ヒット間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT 1ヒットダメージ' },
+      { key: 'ultRange', label: 'ULT 射程', unit: 'px' },
+      { key: 'ultSpdMul', label: 'ULT 中移動倍率' },
+      { key: 'ultKnock', label: 'ULT ノックバック' },
+    ],
+  },
+  {
+    id: 'pack1',
+    title: 'サイファー（蒼穹射手）',
+    subtitle: '機動・ステップ・爆弾投擲・貫通ビーム',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 ステップ CD', unit: 'F' },
+      { key: 's1Spd', label: 'S1 ステップ速度' },
+      { key: 's1MinFrames', label: 'S1 最短フレーム', unit: 'F' },
+      { key: 's1SpanFrames', label: 'S1 可変幅フレーム', unit: 'F' },
+      { key: 's2Cd', label: 'S2 爆弾 CD', unit: 'F' },
+      { key: 's2Dmg', label: 'S2 爆弾ダメージ' },
+      { key: 's2Radius', label: 'S2 爆発半径', unit: 'px' },
+      { key: 's2MinDist', label: 'S2 最短投擲距離', unit: 'px' },
+      { key: 's2MaxDist', label: 'S2 最大投擲距離', unit: 'px' },
+      { key: 's2Knock', label: 'S2 ノックバック' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultDur', label: 'ULT 照射時間', unit: 'F' },
+      { key: 'ultInterval', label: 'ULT ヒット間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT 1ヒットダメージ' },
+      { key: 'ultRange', label: 'ULT ビーム長さ', unit: 'px' },
+      { key: 'ultWidth', label: 'ULT ビーム幅', unit: 'px' },
+      { key: 'ultSpdMul', label: 'ULT 中移動倍率' },
+      { key: 'ultKnock', label: 'ULT ノックバック' },
+    ],
+  },
+  {
+    id: 'pack2',
+    title: 'ヴェール（紫苑魔導士）',
+    subtitle: '遠距離魔法・大毒弾・烈風波・暗闇',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 大毒弾 CD', unit: 'F' },
+      { key: 's1Dmg', label: 'S1 着弾ダメージ' },
+      { key: 's1Spd', label: 'S1 弾速' },
+      { key: 's1Radius', label: 'S1 弾半径', unit: 'px' },
+      { key: 's1Life', label: 'S1 飛翔寿命', unit: 'F' },
+      { key: 's1DotTicks', label: 'S1 毒継続時間', unit: 'F' },
+      { key: 's2Cd', label: 'S2 烈風波 CD', unit: 'F' },
+      { key: 's2Dmg', label: 'S2 ダメージ' },
+      { key: 's2Radius', label: 'S2 範囲半径', unit: 'px' },
+      { key: 's2Knock', label: 'S2 ノックバック' },
+      { key: 's2Stun', label: 'S2 スタン時間', unit: 'F' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultDarkTicks', label: 'ULT 暗闇持続', unit: 'F' },
+    ],
+  },
+  {
+    id: 'pack3',
+    title: 'バロウ（大地穿孔士）',
+    subtitle: '潜伏・スタンプ・ドリル回転',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 潜伏 CD', unit: 'F' },
+      { key: 's1Dur', label: 'S1 潜伏持続', unit: 'F' },
+      { key: 's1SpdMul', label: 'S1 潜伏速度倍率' },
+      { key: 's1ExitDmg', label: 'S1 出現ダメージ' },
+      { key: 's1ExitRadius', label: 'S1 出現範囲半径', unit: 'px' },
+      { key: 's1ExitKnock', label: 'S1 出現ノックバック' },
+      { key: 's1ExitStun', label: 'S1 出現スタン', unit: 'F' },
+      { key: 's1ExitCrateDmg', label: 'S1 出現木箱ダメ' },
+      { key: 's2Cd', label: 'S2 スタンプ CD', unit: 'F' },
+      { key: 's2Dmg', label: 'S2 ダメージ' },
+      { key: 's2Radius', label: 'S2 範囲半径', unit: 'px' },
+      { key: 's2Offset', label: 'S2 前方オフセット', unit: 'px' },
+      { key: 's2Knock', label: 'S2 ノックバック' },
+      { key: 's2Stun', label: 'S2 スタン時間', unit: 'F' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultDur', label: 'ULT ドリル持続', unit: 'F' },
+      { key: 'ultInterval', label: 'ULT ヒット間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT ダメージ' },
+      { key: 'ultRadius', label: 'ULT 判定半径', unit: 'px' },
+      { key: 'ultSpdMul', label: 'ULT 速度倍率' },
+      { key: 'ultKnock', label: 'ULT ノックバック' },
+      { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
+    ],
+  },
+  {
+    id: 'pack4',
+    title: 'エクリプス（星蝕観測者）',
+    subtitle: '黒ベース・衛星(壁貫通)・スイングバイ・ブラックホール',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 衛星 CD', unit: 'F' },
+      { key: 's1Dur', label: 'S1 衛星回転持続', unit: 'F' },
+      { key: 's1FireInterval', label: 'S1 発射インターバル', unit: 'F' },
+      { key: 's1OrbitRadius', label: 'S1 公転半径', unit: 'px' },
+      { key: 's1OrbitSpd', label: 'S1 公転角速度', unit: 'rad/F' },
+      { key: 's1OrbitDmg', label: 'S1 回転接触ダメージ' },
+      { key: 's1OrbitKnock', label: 'S1 回転ノックバック' },
+      { key: 's1OrbitHitCd', label: 'S1 回転連続ヒット間隔', unit: 'F' },
+      { key: 's1ShotDmg', label: 'S1 発射ダメージ' },
+      { key: 's1ShotSpd', label: 'S1 発射弾速' },
+      { key: 's1ShotRadius', label: 'S1 衛星判定半径', unit: 'px' },
+      { key: 's1ShotLife', label: 'S1 発射飛翔寿命', unit: 'F' },
+      { key: 's1ShotKnock', label: 'S1 発射ノックバック' },
+      { key: 's1CrateDmg', label: 'S1 木箱ダメージ' },
+      { key: 's2Cd', label: 'S2 スイングバイ CD', unit: 'F' },
+      { key: 's2Dur', label: 'S2 加速持続時間', unit: 'F' },
+      { key: 's2SpdMul', label: 'S2 移動速度倍率' },
+      { key: 'ultMinDist', label: 'ULT 最短設置距離', unit: 'px' },
+      { key: 'ultMaxDist', label: 'ULT 最大設置距離', unit: 'px' },
+      { key: 'ultDur', label: 'ULT 持続フレーム', unit: 'F' },
+      { key: 'ultInterval', label: 'ULT 縁ダメージ間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT 縁ダメージ' },
+      { key: 'ultPullRadius', label: 'ULT 吸引範囲半径', unit: 'px' },
+      { key: 'ultPullForce', label: 'ULT 吸引力' },
+      { key: 'ultCoreRadius', label: 'ULT 中心の黒い縁半径', unit: 'px' },
+      { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
+    ],
+  },
+];
+
+function formatTime(ms: number): string {
+  if (!ms) return '未保存（初期値を使用中）';
+  const d = new Date(ms);
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(
+    d.getDate()
+  ).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(
+    d.getMinutes()
+  ).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
+  draft,
+  savedConfig,
+  updatedAtMs,
+  updatedBy,
+  busy,
+  notice,
+  onChange,
+  onSave,
+  onResetDefaults,
+  onReloadFromDb,
+}) => {
+  const [activeSection, setActiveSection] = useState<SectionKey>('common');
+
+  const isDirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(savedConfig),
+    [draft, savedConfig]
+  );
+
+  const currentMeta = SECTION_META.find((s) => s.id === activeSection) ?? SECTION_META[0];
+  const sectionLimits = ARENA_BALANCE_LIMITS[activeSection] as Record<string, BalanceRange>;
+  const sectionDraft = draft[activeSection] as unknown as Record<string, number>;
+  const sectionDefaults = DEFAULT_ARENA_BALANCE[activeSection] as unknown as Record<string, number>;
+  const sectionSaved = savedConfig[activeSection] as unknown as Record<string, number>;
+
+  const handleFieldChange = (fieldKey: string, rawVal: string) => {
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed)) return;
+    const range = sectionLimits[fieldKey];
+    const clamped = range
+      ? Math.max(range.min, Math.min(range.max, parsed))
+      : parsed;
+    const normalized = range?.integer ? Math.round(clamped) : Math.round(clamped * 100) / 100;
+
+    onChange({
+      ...draft,
+      [activeSection]: {
+        ...draft[activeSection],
+        [fieldKey]: normalized,
+      },
+    });
+  };
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-zinc-800 bg-zinc-950 p-4">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-bold text-white">
+            <Sliders className="h-4 w-4 text-amber-400" />
+            <span>Brawl Arena Online バランス調整</span>
+            {isDirty && (
+              <span className="border border-amber-500/60 bg-amber-950/60 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                未保存の変更あり
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-zinc-400">
+            最終保存: <span className="font-mono text-zinc-200">{formatTime(updatedAtMs)}</span>
+            {updatedBy ? (
+              <>
+                {' '}
+                / 更新UID: <span className="font-mono text-zinc-300">{updatedBy}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onReloadFromDb}
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            DBから再読込
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onResetDefaults}
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-amber-500/60 hover:text-amber-200 disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            初期値を読み込む
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onSave}
+            className="inline-flex cursor-pointer items-center gap-1.5 border border-amber-500 bg-amber-500/20 px-4 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {busy ? '保存中...' : '保存して本番反映'}
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="border border-emerald-700/60 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+          {notice}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {SECTION_META.map((sec) => {
+          const active = sec.id === activeSection;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setActiveSection(sec.id)}
+              className={`cursor-pointer border px-3.5 py-2 text-xs font-semibold transition ${
+                active
+                  ? 'border-amber-500 bg-amber-500/15 text-amber-200'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {sec.title}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="border border-zinc-800 bg-zinc-950 p-4">
+        <div className="mb-4 border-b border-zinc-800 pb-3">
+          <h3 className="text-sm font-bold text-white">{currentMeta.title}</h3>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            {currentMeta.subtitle}（1秒 = 60フレーム / F）
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {currentMeta.fields.map((field) => {
+            const range = sectionLimits[field.key];
+            const val = sectionDraft[field.key] ?? 0;
+            const defVal = sectionDefaults[field.key] ?? 0;
+            const savedVal = sectionSaved[field.key] ?? 0;
+            const modifiedFromSaved = Math.abs(val - savedVal) > 0.001;
+            const modifiedFromDefault = Math.abs(val - defVal) > 0.001;
+            return (
+              <div
+                key={field.key}
+                className={`border p-3 ${
+                  modifiedFromSaved
+                    ? 'border-amber-500/60 bg-amber-950/20'
+                    : 'border-zinc-800 bg-black/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-200">
+                    {field.label}
+                    {field.unit ? (
+                      <span className="ml-1 font-mono text-[10px] text-zinc-500">
+                        ({field.unit})
+                      </span>
+                    ) : null}
+                  </label>
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    {range ? `${range.min}–${range.max}` : ''}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={range?.min}
+                    max={range?.max}
+                    step={range?.step ?? 1}
+                    value={val}
+                    onChange={(e) => handleFieldChange(field.key, e.target.value)}
+                    className="w-full border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-sm text-white outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-500">
+                  <span>初期値: {defVal}</span>
+                  {modifiedFromDefault && (
+                    <span className="text-cyan-400">調整済</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+};

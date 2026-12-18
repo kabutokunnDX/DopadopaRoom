@@ -1,0 +1,8 @@
+{
+  "name": "ミニシティ — 街づくりシミュレーション",
+  "description": "ハイウェイから道路を引き、住宅・商業・工業エリアを育てて理想の都市を築くアイソメトリック街づくりシミュレーションゲーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

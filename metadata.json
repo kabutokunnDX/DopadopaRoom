@@ -1,0 +1,6 @@
+{
+  "name": "DopadopaRoom",
+  "description": "DopamineRunとDopadopaWarriorsをはじめとするオリジナルWebゲームをひとつの空間にまとめたゲームルーム。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

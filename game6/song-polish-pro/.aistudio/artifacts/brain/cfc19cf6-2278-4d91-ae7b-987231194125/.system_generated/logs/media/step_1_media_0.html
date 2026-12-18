@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ミニシティ — 街づくりシミュレーション</title>
+<meta name="claude:search" content="Cities: Skylines風のアイソメトリック街づくりシミュレーション。ハイウェイから道路を引いて街を外とつなぎ、住宅・商業・工業エリアを指定して育てる。エリア(チャンク)を拡張して広げられ、車が実際に経路を走り渋滞も起きる。city builder や SimCity に似たブラウザゲーム。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#dfe9ef;--panel:#fbfdfeee;--fg:#1c2a36;--mut:#62758a;--acc:#1f8a5b;--line:#1c2a3622;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1822;--panel:#17222eee;--fg:#e5edf4;--mut:#8da1b5;--acc:#4cc38a;--line:#ffffff22}}
+:root[data-theme="dark"]{--bg:#0f1822;--panel:#17222eee;--fg:#e5edf4;--mut:#8da1b5;--acc:#4cc38a;--line:#ffffff22}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13px/1.35 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none}
+#hud{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#hud b{font-variant-numeric:tabular-nums}
+.db{display:inline-block;position:relative;width:44px;height:8px;background:var(--line);border-radius:4px;vertical-align:middle;margin:0 6px 0 3px;overflow:hidden}
+.db u{position:absolute;top:0;bottom:0}.db:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--mut)}
+#hud input{width:70px;vertical-align:middle;accent-color:var(--acc)}
+#hud button,#bar button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;cursor:pointer}
+#hud button.on,#bar button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#info{position:absolute;left:8px;top:8px;right:56px;background:var(--panel);padding:3px 9px;border-radius:8px;pointer-events:none;border:1px solid var(--line);width:fit-content;max-width:calc(100% - 64px)}
+#zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}
+#zoom button{width:34px;height:34px;font-size:17px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px}
+#views{position:absolute;left:8px;top:46px;display:flex;gap:4px;flex-wrap:wrap}#views button{font:inherit;padding:3px 9px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;cursor:pointer}#views button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#1c2a36ee;color:#fff;padding:7px 14px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#bar{display:flex;gap:6px;padding:6px 8px;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;touch-action:pan-x}
+#bar button{flex:0 0 auto;min-width:60px;padding:4px 6px;text-align:center;line-height:1.2}
+#bar button span{font-size:20px;display:block}#bar button small{font-size:11px;color:inherit;opacity:.8}
+</style></head><body>
+<div id="hud">
+<span>💰 <b id="money"></b></span><span>👥 <b id="pop"></b> <small id="rank"></small></span><span>📅 <b id="date"></b> <small id="net"></small></span><span>😊 <b id="hap"></b>%</span><span>🚗 <b id="car"></b></span>
+<span>住<i class="db"><u id="dR"></u></i>商<i class="db"><u id="dC"></u></i>工<i class="db"><u id="dI"></u></i></span>
+<span>税率 <input type="range" id="tax" min="0" max="20" value="9"> <b id="taxv"></b></span>
+<span id="sp"><button data-s="0">⏸</button> <button data-s="1" class="on">▶</button> <button data-s="2">⏩</button> <button data-s="4">⏭</button></span>
+</div>
+<div id="stage"><canvas id="c"></canvas><div id="info"></div>
+<div id="zoom"><button id="zi">＋</button><button id="zo">－</button><button id="bz" title="ブラシ">▫</button></div><div id="views"></div><div id="toast"></div></div>
+<div id="bar"></div>
+<script>
+const N=96,CH=32,NC=3,HY=37,TW=64,TH=32,$=s=>document.querySelector(s);
+const cv=$('#c'),ctx=cv.getContext('2d');
+const NAMES={1:'道路',2:'住宅',3:'商業',4:'工業',5:'公園',6:'発電所',7:'給水塔',8:'ハイウェイ',9:'水'};
+const TOOLS=[['p','✋','移動',0],[1,'🛣️','道路',10],[2,'🏠','住宅',20],[3,'🏬','商業',20],[4,'🏭','工業',20],[5,'🌳','公園',30],[6,'⚡','発電所',600],[7,'💧','給水塔',300],['b','🚧','撤去',2],['x','🗺️','拡張',0]];
+const COST={1:10,2:20,3:20,4:20,5:30,6:600,7:300,b:2};
+const BASE={2:[100,196,120],3:[96,152,224],4:[226,190,84],6:[150,152,164],7:[110,176,220]};
+const ZG={2:'#8fd69b',3:'#8fb9ec',4:'#ecd88f',5:'#62b95e',6:'#a9adb5',7:'#a9adb5',1:'#474c55',8:'#30343b'};
+const CAP={2:[0,8,22,48],3:[0,5,14,30],4:[0,8,20,40]};
+const CC=[[232,72,59],[242,194,48],[245,245,245],[59,130,232],[64,179,106],[130,96,200]];
+const D4=[[1,0],[-1,0],[0,1],[0,-1]];
+const type=new Uint8Array(N*N),lv=new Uint8Array(N*N),tree=new Uint8Array(N*N),pw=new Uint8Array(N*N),wt=new Uint8Array(N*N),vr=new Uint8Array(N*N),conn=new Uint8Array(N*N),oc=new Float32Array(N*N),hl=new Float32Array(N*N),own=new Uint8Array(NC*NC);
+own[4]=1;
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;vr[i]=Math.random()*256|0;const rc=72+Math.sin(y*.12)*7+Math.sin(y*.05)*6;if(Math.abs(x-rc)<2.2)type[i]=9;else if(Math.random()<.07)tree[i]=1}
+for(let x=0;x<N;x++){const i=HY*N+x;type[i]=8;tree[i]=0}
+const inOwn=(x,y)=>own[(y>>5)*NC+(x>>5)]===1;
+let money=20000,day=0,speed=1,tax=9,tool=1,time=0,W=0,H=0,dpr=1,hov=null,bz=1,JAM=0,lastNet=0,ramps=[];
+let S={pop:0,cj:0,ij:0,hap:50,un:0},dem=[0,0,0],cam={x:0,y:0,z:1},cars=[],hw=[];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const sh=(c,f)=>`rgb(${Math.min(255,c[0]*f)|0},${Math.min(255,c[1]*f)|0},${Math.min(255,c[2]*f)|0})`;
+const vc=(c,v)=>[c[0]+(v%7)*6-18,c[1]+((v>>3)%5)*6-12,c[2]+((v>>5)%7)*5-15];
+function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.opacity=0,ms)}
+function resize(){const r=$('#stage').getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+function fit(){cam.z=clamp(W/900,.6,1.1);cam.x=W/2-160*cam.z;cam.y=H/2-1440*cam.z}
+addEventListener('resize',resize);new ResizeObserver(resize).observe($('#stage'));resize();fit();
+const bar=$('#bar');TOOLS.forEach(([id,ico,nm,c])=>{const b=document.createElement('button');b.innerHTML=`<span>${ico}</span><small>${nm}${c?'<br>$'+c:'<br>&nbsp;'}</small>`;b.onclick=()=>setTool(id);b.dataset.t=id;bar.appendChild(b)});
+function setTool(id){tool=id;[...bar.children].forEach(b=>b.classList.toggle('on',b.dataset.t==id))}setTool(1);
+document.querySelectorAll('#sp button').forEach(b=>b.onclick=()=>{speed=+b.dataset.s;document.querySelectorAll('#sp button').forEach(x=>x.classList.toggle('on',x===b))});
+$('#tax').oninput=e=>{tax=+e.target.value};
+let view=0;['通常','⚡電力','💧水道','☁️公害'].forEach((v,k)=>{const b=document.createElement('button');b.textContent=v;if(!k)b.className='on';b.onclick=()=>{view=k;[...$('#views').children].forEach((x,j)=>x.classList.toggle('on',j===k))};$('#views').appendChild(b)});
+$('#zi').onclick=()=>zoomAt(W/2,H/2,1.25);$('#zo').onclick=()=>zoomAt(W/2,H/2,.8);
+$('#bz').onclick=e=>{bz=bz===1?3:1;e.target.textContent=bz===1?'▫':'▦';toast(bz===1?'ブラシ: 1マス':'ブラシ: 3×3(住宅・商業・工業・公園)')};
+function zoomAt(px,py,f){const z=clamp(cam.z*f,.3,2.6),k=z/cam.z;cam.x=px-(px-cam.x)*k;cam.y=py-(py-cam.y)*k;cam.z=z}
+function pick(e){const r=cv.getBoundingClientRect(),wx=((e.clientX-r.left)*W/r.width-cam.x)/cam.z,wy=((e.clientY-r.top)*H/r.height-cam.y)/cam.z;const x=Math.floor((wy/(TH/2)+wx/(TW/2))/2),y=Math.floor((wy/(TH/2)-wx/(TW/2))/2);return x>=0&&y>=0&&x<N&&y<N?{x,y}:null}
+function line(a,b){const r=[];let x=a.x,y=a.y;const dx=Math.abs(b.x-x),dy=-Math.abs(b.y-y),sx=x<b.x?1:-1,sy=y<b.y?1:-1;let e=dx+dy;for(;;){r.push({x,y});if(x===b.x&&y===b.y)break;const e2=2*e;if(e2>=dy){e+=dy;x+=sx}if(e2<=dx){e+=dx;y+=sy}}return r}
+function cellsFor(t){const k=typeof tool==='number'&&tool>=2&&tool<=5?bz:1,o=[],h=k>>1;for(let a=0;a<k;a++)for(let b=0;b<k;b++){const x=t.x+a-h,y=t.y+b-h;if(x>=0&&y>=0&&x<N&&y<N)o.push({x,y})}return o}
+let painting=false,pan=null,last=null;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);hov=pick(e);if(e.button===1||e.button===2||tool==='p'){pan={x:e.clientX,y:e.clientY}}else{painting=true;last=null;paint(e,true)}});
+cv.addEventListener('pointermove',e=>{hov=pick(e);if(pan){cam.x+=e.clientX-pan.x;cam.y+=e.clientY-pan.y;pan={x:e.clientX,y:e.clientY}}else if(painting)paint(e,false)});
+const endp=()=>{painting=false;pan=null};cv.addEventListener('pointerup',endp);cv.addEventListener('pointercancel',endp);
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.12:.89)},{passive:false});
+addEventListener('keydown',e=>{const k=e.key,s=40;if(k==='ArrowLeft'||k==='a')cam.x+=s;if(k==='ArrowRight'||k==='d')cam.x-=s;if(k==='ArrowUp'||k==='w')cam.y+=s;if(k==='ArrowDown'||k==='s')cam.y-=s;if(k===' '){e.preventDefault();speed=speed?0:1}if(k>='1'&&k<='9')setTool(TOOLS[k-1][0])});
+function paint(e,first){const t=pick(e);if(!t)return;if(tool==='x'&&!first)return;const seg=last&&tool!=='x'?line(last,t):[t];last=t;let m=0;for(const s of seg)for(const c of cellsFor(s))m|=place(c.x,c.y,first);if(m&1)calcCov();if(m&2)computeConn()}
+function spend(c){if(money<c){toast('資金が足りません');return false}money-=c;return true}
+const expCost=()=>3000+2500*own.reduce((a,b)=>a+b,0);
+const clr=i=>{lv[i]=0;oc[i]=0;tree[i]=0};
+function place(x,y,first){const i=y*N+x,t=type[i];
+ if(tool==='x'){if(!first||inOwn(x,y))return 0;const cx=x>>5,cy=y>>5;if(!D4.some(d=>{const a=cx+d[0],b=cy+d[1];return a>=0&&b>=0&&a<NC&&b<NC&&own[b*NC+a]})){toast('隣り合ったエリアだけ開放できます');return 0}if(!spend(expCost()))return 0;own[cy*NC+cx]=1;toast('エリアを開放しました。ここにも道路・発電所・給水塔が必要です',4500);return 2}
+ if(!inOwn(x,y)){toast('未開放エリアです。🗺️拡張で開放できます');return 0}
+ if(t===9||t===8)return 0;
+ if(tool==='b'){if(!t&&!tree[i])return 0;if(!spend(2))return 0;type[i]=0;clr(i);return(t>=6?1:0)|(t===1?2:0)}
+ if(tool===1){if(t===1||t>=6)return 0;if(!spend(10))return 0;type[i]=1;clr(i);return 2}
+ if(tool>=2&&tool<=5){if(t===tool||t===1||t>=6)return 0;if(!spend(COST[tool]))return 0;type[i]=tool;clr(i);return 0}
+ if(tool===6||tool===7){if(t!==0)return 0;if(!spend(COST[tool]))return 0;type[i]=tool;tree[i]=0;return 1}return 0}
+function calcCov(){pw.fill(0);wt.fill(0);for(let i=0;i<N*N;i++){const t=type[i];if(t!==6&&t!==7)continue;const r=t===6?16:13,a=t===6?pw:wt,x0=i%N,y0=i/N|0;for(let y=Math.max(0,y0-r);y<=Math.min(N-1,y0+r);y++)for(let x=Math.max(0,x0-r);x<=Math.min(N-1,x0+r);x++)if((x-x0)**2+(y-y0)**2<=r*r)a[y*N+x]=1}}
+function computeConn(){conn.fill(0);ramps=[];const q=[];for(let x=0;x<N;x++)for(const y of[HY-1,HY+1]){const i=y*N+x;if(type[i]===1&&inOwn(x,y)){conn[i]=1;q.push(i);ramps.push(i)}}
+ for(let h=0;h<q.length;h++){const u=q[h],x=u%N,y=u/N|0;for(const d of D4){const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=N||Y>=N)continue;const v=Y*N+X;if(type[v]===1&&!conn[v]){conn[v]=1;q.push(v)}}}}
+(()=>{const set=(x,y,t)=>{const i=y*N+x;type[i]=t;tree[i]=0};set(44,41,6);set(48,41,7);calcCov();computeConn()})();
+const near=(x,y)=>{for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const X=x+a,Y=y+b;if(X>=0&&Y>=0&&X<N&&Y<N&&conn[Y*N+X])return Y*N+X}return -1};
+function stats(){let pop=0,cj=0,ij=0,cR=0,cC=0,cI=0,hs=0,hn=0;BL[2].length=BL[3].length=BL[4].length=0;pol.fill(0);for(let i=0;i<N*N;i++){if(type[i]!==4||!lv[i])continue;const x0=i%N,y0=i/N|0,a=lv[i]*14;for(let b=-7;b<=7;b++)for(let c=-7;c<=7;c++){const X=x0+c,Y=y0+b;if(X<0||Y<0||X>=N||Y>=N)continue;const d=Math.hypot(b,c);if(d<7.5)pol[Y*N+X]+=a*(1-d/7.5)}}
+ for(let i=0;i<N*N;i++){const l=lv[i];if(!l)continue;const t=type[i],x=i%N,y=i/N|0;BL[t].push(i);
+  if(t===2){const cp=CAP[2][l];cR+=cp;pop+=cp*oc[i];let h=62;for(let b=-4;b<=4;b++)for(let a=-4;a<=4;a++){const X=x+a,Y=y+b;if(X<0||Y<0||X>=N||Y>=N)continue;const q=type[Y*N+X];if(q===5)h+=3;else if(q===3&&lv[Y*N+X])h+=1}
+   h-=Math.min(35,pol[i]*.35);if(!pw[i]||!wt[i])h-=25;hl[i]=h;hs+=clamp(h,0,100);hn++}
+  else if(t===3){const cp=CAP[3][l];cC+=cp;cj+=cp*oc[i]}else if(t===4){const cp=CAP[4][l];cI+=cp;ij+=cp*oc[i]}}
+ const workers=pop*.6,jobs=cj+ij,un=workers>5?Math.max(0,workers-jobs)/workers:0,tp=(tax-10)*.02;
+ const ob=ramps.length?1:0;dem[0]=clamp((jobs+12-workers*.9)/(jobs+workers+24)*2+.25*ob-tp-(cR-pop)*.004,-1,1);dem[1]=clamp((pop*.25-cj+4)/(pop*.25+cj+8)*1.6+.2*ob-tp-(cC-cj)*.004,-1,1);dem[2]=clamp((workers-jobs+4)/(workers+jobs+10)*1.5+.3*ob-tp-(cI-ij)*.004,-1,1);
+ const hap=hn?clamp(hs/hn-un*35-Math.max(0,tax-13)*1.2+Math.max(0,9-tax)*.5-JAM*15,0,100):50;S={pop,cj,ij,hap,un}}
+const BL={2:[],3:[],4:[]},zs=new Uint8Array(N*N),pol=new Float32Array(N*N);
+let milestones=[100,500,1000,3000,5000,10000,30000];
+function tick(){stats();const pen=Math.max(0,tax-13)*1.2+JAM*15+S.un*35;
+ for(let i=0;i<N*N;i++){const t=type[i];if(t<2||t>4)continue;const x=i%N,y=i/N|0,ok=pw[i]&&wt[i],dd=dem[t-2];
+  if(!lv[i]){const nr=near(x,y)>=0;zs[i]=!nr?2:!ok?1:0;if(ok&&nr&&dd>.05&&Math.random()<.06+.2*dd){lv[i]=1;oc[i]=0}continue}
+  const acc=near(x,y)>=0;
+  if(!ok){if(Math.random()<.04)lv[i]--}
+  else if(dd<-.6&&Math.random()<.003)lv[i]--;
+  else if(lv[i]<3&&dd>.15&&S.hap>45&&oc[i]>.8&&Math.random()<.05*dd)lv[i]++;
+  if(!lv[i]){oc[i]=0;continue}
+  const tg=!ok||!acc?0:t===2?clamp((hl[i]-pen-10)/40,0,1):clamp(.5+dd*.5,.2,1);oc[i]+=clamp(tg-oc[i],-.03,.03)}
+ day++;
+ if(day%30===0){let up=0;for(let i=0;i<N*N;i++){const t=type[i];up+=t===1?.8:t===6?120:t===7?40:t===5?6:0}
+  const inc=Math.round(tax/100*(S.pop*12+S.cj*25+S.ij*30));lastNet=Math.round(inc-up);money+=lastNet;if(money<0)toast('資金が赤字です。税率を上げるか支出を見直そう')}
+ while(milestones.length&&S.pop>=milestones[0]){toast(`人口${milestones[0]}人を達成!`);milestones.shift()}}
+// traffic
+const par=new Int32Array(N*N),stamp=new Int32Array(N*N),dens=new Uint8Array(N*N);let st=0;
+function bfs(s,g){st++;const q=[s];stamp[s]=st;par[s]=-1;for(let h=0;h<q.length;h++){const u=q[h];if(u===g)break;const x=u%N,y=u/N|0;for(const d of D4){const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=N||Y>=N)continue;const v=Y*N+X;if(stamp[v]===st||!conn[v])continue;stamp[v]=st;par[v]=u;q.push(v)}}
+ if(stamp[g]!==st)return null;const p=[];for(let v=g;v!==-1;v=par[v])p.push(v);return p.reverse()}
+function rndZone(ts){const a=ts.filter(t=>BL[t].length);if(!a.length)return -1;const l=BL[a[Math.random()*a.length|0]];return l[Math.random()*l.length|0]}
+function makePath(from){let o=from;
+ if(o===undefined){if(ramps.length&&Math.random()<.22)o=ramps[Math.random()*ramps.length|0];else{const z=rndZone([2]);if(z<0)return null;o=near(z%N,z/N|0)}}
+ if(o<0)return null;let g=-1;
+ if(Math.random()<.15&&ramps.length)g=ramps[Math.random()*ramps.length|0];else{const z=rndZone(Math.random()<.75?[3,4]:[2,3,4]);if(z>=0)g=near(z%N,z/N|0)}
+ if(g<0||g===o||!conn[o])return null;const p=bfs(o,g);return p&&p.length>1?p:null}
+function updCars(dt){if(!speed)return;const sm=Math.min(speed,3);dens.fill(0);for(const c of cars)dens[c.p[c.k]]++;let jm=0;
+ const target=Math.min(180,(S.pop/8+(S.cj+S.ij)/12)|0);
+ if(cars.length<target&&Math.random()<.5){const p=makePath();if(p)cars.push({p,k:0,t:0,sp:.8+Math.random()*.5,trips:1+(Math.random()*3|0),col:Math.random()*6|0})}else if(cars.length>target+5)cars.pop();
+ cars=cars.filter(c=>{const d=dens[c.p[c.k]];if(d>3)jm++;c.t+=dt*1.6*c.sp*sm/(1+Math.max(0,d-2)*.45);
+  while(c.t>=1){c.t-=1;c.k++;if(c.k>=c.p.length-1){if(--c.trips<=0)return false;const np=makePath(c.p[c.p.length-1]);if(!np)return false;c.p=np;c.k=0}}
+  return conn[c.p[c.k]]&&conn[c.p[c.k+1]]});
+ JAM+=((cars.length>10?jm/cars.length:0)-JAM)*.1;
+ if(hw.length<12+Math.min(30,S.pop/80|0)&&Math.random()<.1){const dr=Math.random()<.5?1:-1;hw.push({x:dr>0?0:N-1,dr,sp:.9+Math.random()*.6,col:Math.random()*6|0})}
+ hw=hw.filter(h=>{h.x+=h.dr*dt*3.2*h.sp*sm;return h.x>=0&&h.x<N})}
+// drawing
+function box(cx,cy,w,h,c,z0=0){const a=TW/2*w,b=TH/2*w,y0=cy-z0;
+ if(!z0&&h>8){const o=h*.5;ctx.fillStyle='rgba(0,0,0,.17)';ctx.beginPath();ctx.moveTo(cx,y0+b);ctx.lineTo(cx+a,y0);ctx.lineTo(cx+a+o,y0+o/2);ctx.lineTo(cx+o,y0+b+o/2);ctx.fill()}
+ ctx.fillStyle=sh(c,.8);ctx.beginPath();ctx.moveTo(cx-a,y0);ctx.lineTo(cx,y0+b);ctx.lineTo(cx,y0+b-h);ctx.lineTo(cx-a,y0-h);ctx.fill();
+ ctx.fillStyle=sh(c,.62);ctx.beginPath();ctx.moveTo(cx,y0+b);ctx.lineTo(cx+a,y0);ctx.lineTo(cx+a,y0-h);ctx.lineTo(cx,y0+b-h);ctx.fill();
+ ctx.fillStyle=sh(c,1.06);ctx.beginPath();ctx.moveTo(cx,y0-b-h);ctx.lineTo(cx+a,y0-h);ctx.lineTo(cx,y0+b-h);ctx.lineTo(cx-a,y0-h);ctx.fill();
+ if(h>16){ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1;ctx.beginPath();for(let k=1;k*7<h-3;k++){const o=y0-k*7;ctx.moveTo(cx-a,o);ctx.lineTo(cx,o+b);ctx.lineTo(cx+a,o)}ctx.stroke()}}
+function dia(sx,sy,f,s){ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+TW/2,sy+TH/2);ctx.lineTo(sx,sy+TH);ctx.lineTo(sx-TW/2,sy+TH/2);ctx.closePath();if(f){ctx.fillStyle=f;ctx.fill()}if(s){ctx.strokeStyle=s;ctx.lineWidth=1;ctx.stroke()}}
+function tr(x,y){ctx.fillStyle='#5a3d28';ctx.fillRect(x-1.5,y-6,3,7);ctx.fillStyle='#3f9a4a';ctx.beginPath();ctx.arc(x,y-12,7,0,7);ctx.fill();ctx.fillStyle='#5cba60';ctx.beginPath();ctx.arc(x-2,y-14,4,0,7);ctx.fill()}
+const vis=(sx,sy)=>{const px=cam.x+sx*cam.z,py=cam.y+sy*cam.z;return px>-TW*cam.z&&px<W+TW*cam.z&&py>-TH*cam.z*2&&py-80*cam.z<H};
+const RD=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&(type[y*N+x]===1||type[y*N+x]===8);
+function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=getComputedStyle(document.body).backgroundColor;ctx.fillRect(0,0,W,H);
+ ctx.setTransform(dpr*cam.z,0,0,dpr*cam.z,dpr*cam.x,dpr*cam.y);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,sx=(x-y)*TW/2,sy=(x+y)*TH/2;if(!vis(sx,sy))continue;const t=type[i];let col;
+  if(t===9){const w=Math.sin(time*1.5+x*.7+y*.5)*8|0;col=`rgb(${58+w},${143+w},${196+w})`}else if(ZG[t])col=ZG[t];else{const f=.975+vr[i]/256*.05;col=`rgb(${124*f|0},${192*f|0},${106*f|0})`}
+  dia(sx,sy,col,t>=2&&t<=4?'rgba(0,0,0,.12)':null);const cx=sx,cy=sy+TH/2;
+  if(t===1){ctx.strokeStyle='rgba(226,220,160,.65)';ctx.lineWidth=1.4;ctx.beginPath();for(const d of D4)if(RD(x+d[0],y+d[1])){ctx.moveTo(cx,cy);ctx.lineTo(cx+(d[0]-d[1])*TW/4,cy+(d[0]+d[1])*TH/4)}ctx.stroke()}
+  if(t===8){ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1.5;ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(cx-TW/4,cy-TH/4);ctx.lineTo(cx+TW/4,cy+TH/4);ctx.stroke();ctx.setLineDash([])}
+  if(view){if(view===3){const p=pol[i];if(p>1)dia(sx,sy,`rgba(150,60,170,${Math.min(.7,p/32)})`)}else dia(sx,sy,(view===1?pw[i]:wt[i])?(view===1?'rgba(255,215,50,.4)':'rgba(70,170,255,.4)'):'rgba(20,30,45,.3)')}
+  if(!inOwn(x,y))dia(sx,sy,'rgba(20,30,45,.34)');
+  if(t>=2&&t<=4&&!lv[i]&&zs[i])dia(sx,sy,zs[i]===1?'rgba(255,70,70,.28)':'rgba(255,200,40,.28)');
+  if(x%CH===0||y%CH===0){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;ctx.beginPath();if(x%CH===0){ctx.moveTo(sx,sy);ctx.lineTo(sx-TW/2,sy+TH/2)}if(y%CH===0){ctx.moveTo(sx,sy);ctx.lineTo(sx+TW/2,sy+TH/2)}ctx.stroke()}}
+ const car=(px,py,col)=>{const sx=(px-py)*TW/2,sy=(px+py)*TH/2;if(vis(sx,sy-TH/2))box(sx,sy,.16,4,CC[col])};
+ for(const c of cars){const a=c.p[c.k],b=c.p[c.k+1],ax=a%N,ay=a/N|0,dx=b%N-ax,dy=(b/N|0)-ay;car(ax+.5+dx*c.t-dy*.17,ay+.5+dy*c.t+dx*.17,c.col)}
+ for(const h of hw)car(h.x,HY+.5+(h.dr>0?.2:-.2),h.col);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,sx=(x-y)*TW/2,sy=(x+y)*TH/2;if(!vis(sx,sy))continue;const t=type[i],l=lv[i],cx=sx,cy=sy+TH/2,v=vr[i];
+  if(tree[i]){tr(cx-6,cy+2);if(v&1)tr(cx+8,cy-3)}
+  if(t===5){tr(cx-10,cy);tr(cx+8,cy-4);tr(cx,cy+6)}
+  if(t===2&&l){const c=vc(BASE[2],v);if(l===1){box(cx-9,cy+1,.34,10,c);box(cx+9,cy-3,.34,12,vc(BASE[2],v>>2))}else if(l===2)box(cx,cy,.62,24,c);else{box(cx+6,cy-3,.42,46,vc(BASE[2],v>>1));box(cx-6,cy+4,.4,34,c)}}
+  if(t===3&&l){const c=vc(BASE[3],v);if(l===1)box(cx,cy,.7,12,c);else if(l===2)box(cx,cy,.72,26,c);else{box(cx,cy+2,.62,46,c);ctx.strokeStyle='#888';ctx.beginPath();ctx.moveTo(cx,cy-48);ctx.lineTo(cx,cy-62);ctx.stroke()}}
+  if(t===4&&l){const c=vc(BASE[4],v);if(l===1)box(cx,cy,.8,12,c);else{box(cx-8,cy+3,.6,16,c);box(cx+10,cy-4,.4,l===2?22:26,vc(BASE[4],v>>2))}if(l===3){box(cx+16,cy-8,.16,40,[120,120,126]);ctx.fillStyle='rgba(230,230,230,.6)';ctx.beginPath();ctx.arc(cx+16+Math.sin(time*2)*3,cy-52-(time*14)%10,4+((time*14)%10)/3,0,7);ctx.fill()}}
+  if(t===6){box(cx,cy+3,.8,18,BASE[6]);box(cx+10,cy-3,.2,38,[110,110,118]);ctx.fillStyle='rgba(240,240,240,.55)';ctx.beginPath();ctx.arc(cx+10,cy-48-(time*12)%12,5,0,7);ctx.fill()}
+  if(t===7){box(cx,cy,.3,26,[190,190,200]);box(cx,cy,.6,12,BASE[7],26)}
+  if(l&&(!pw[i]||!wt[i])){ctx.globalAlpha=.55+.45*Math.sin(time*5);ctx.font='15px sans-serif';ctx.fillText(pw[i]?'💧':'⚡',cx-8,cy-34-l*10);ctx.globalAlpha=1}
+  else if(l&&oc[i]<.1&&t<5){ctx.globalAlpha=.8;ctx.font='12px sans-serif';ctx.fillText('空',cx-6,cy-30-l*10);ctx.globalAlpha=1}}
+ if(hov&&tool!=='p'){
+  if(tool==='x'){if(!inOwn(hov.x,hov.y)){const x0=hov.x>>5<<5,y0=hov.y>>5<<5;for(let y=y0;y<y0+CH;y++)for(let x=x0;x<x0+CH;x++)dia((x-y)*TW/2,(x+y)*TH/2,'rgba(255,230,90,.28)')}return}
+  const cs=cellsFor(hov),okc=money>=(COST[tool]||0);
+  if(tool===6||tool===7){const r=tool===6?16:13;for(let y=Math.max(0,hov.y-r);y<=Math.min(N-1,hov.y+r);y++)for(let x=Math.max(0,hov.x-r);x<=Math.min(N-1,hov.x+r);x++)if((x-hov.x)**2+(y-hov.y)**2<=r*r)dia((x-y)*TW/2,(x+y)*TH/2,tool===6?'rgba(255,220,60,.2)':'rgba(70,170,255,.2)')}
+  for(const q of cs)dia((q.x-q.y)*TW/2,(q.x+q.y)*TH/2,okc?'rgba(255,255,255,.3)':'rgba(255,60,60,.4)','#fff')}}
+function advise(){let nr=0,np=0,nw=0,z=0,bd=0,e1=0,e2=0;for(let i=0;i<N*N;i++){const t=type[i];if(t===6)np++;if(t===7)nw++;if(t===1)nr++;if(t>=2&&t<=4){z++;if(lv[i])bd++;else if(zs[i]===1)e1++;else if(zs[i]===2)e2++}}
+ return !nr?'🛣️ 灰色の太いハイウェイに向けて道路を引こう':!ramps.length?'🛣️ 道路をハイウェイにつなごう(外の街と未接続)':!np?'⚡ 発電所を置こう':!nw?'💧 給水塔を置こう':!z?'🏠 道路の近くに住宅・商業・工業エリアを塗ろう':e1>z*.25?'⚡💧 空き区画(赤)に電気か水道が届いていません。発電所・給水塔を近くに置こう':e2>z*.25?'🛣️ 空き区画(黄)が道路から遠いです。道路から2マス以内に':!bd?'⏳ 建物の建設を待とう':JAM>.2?'🚗 渋滞中。道路を増やそう':S.un>.2?'🏭 仕事が足りない。商業・工業を増やそう':dem[0]>.4?'🏠 住宅の需要が高い':dem[1]>.4?'🏬 商業の需要が高い':dem[2]>.4?'🏭 工業の需要が高い':'街は順調です'}
+function ui(){$('#money').textContent='$'+Math.round(money).toLocaleString();$('#pop').textContent=Math.round(S.pop).toLocaleString();$('#rank').textContent=S.pop<300?'村':S.pop<2000?'町':S.pop<8000?'市':'大都市';
+ $('#date').textContent=`${2000+(day/360|0)}年${(day/30|0)%12+1}月`;$('#net').textContent=day>=30?`先月 ${lastNet>=0?'+':''}${lastNet}`:'';$('#hap').textContent=Math.round(S.hap);$('#taxv').textContent=tax+'%';$('#car').textContent=cars.length;
+ $('[data-t="x"] small').innerHTML='拡張<br>$'+expCost();
+ [['dR',0],['dC',1],['dI',2]].forEach(([id,k])=>{const u=$('#'+id),d=dem[k];u.style.left=(d>=0?50:50+d*50)+'%';u.style.width=Math.abs(d)*50+'%';u.style.background=d>=0?'#2fae6b':'#e0574a'});
+ $('#info').textContent=advise();
+ if(hov){const i=hov.y*N+hov.x,t=type[i];$('#info').textContent+=' ｜ '+(t?`${NAMES[t]}${lv[i]?' Lv'+lv[i]+' 入居'+Math.round(oc[i]*100)+'%':''}${t>=2&&t<=4?` ／ 電力${pw[i]?'○':'×'} 水道${wt[i]?'○':'×'}${pol[i]>2?' 公害'+Math.round(pol[i]):''}`:''}`:tree[i]?'木':'空き地')}}
+let lt=performance.now(),acc=0,fr=0;
+function loop(n){const dt=Math.min(.1,(n-lt)/1000);lt=n;time+=dt;if(speed){acc+=dt*speed;while(acc>.35){acc-=.35;tick()}}updCars(dt);draw();if(fr++%6===0)ui();requestAnimationFrame(loop)}
+stats();requestAnimationFrame(loop);
+toast('灰色の太いハイウェイから道路を引いて街を外とつなごう。🗺️で土地を広げられます',7000);
+</script></body></html>
