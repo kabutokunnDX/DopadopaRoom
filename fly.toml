@@ -4,7 +4,7 @@
 #
 
 app = 'dopadoparoom'
-primary_region = 'iad'
+primary_region = 'nrt'
 
 [build]
   dockerfile = 'Dockerfile'
