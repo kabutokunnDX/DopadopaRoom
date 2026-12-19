@@ -1184,6 +1184,7 @@ function cast(
   } else if (key === 18) {
     p.ovT = B.pack5.ultDur;
     p.elec = 100;
+    p.cd.s1 = Math.min(p.cd.s1, Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul)));
     S.ev.push({ t: 'ov', x: p.x, y: p.y, i });
   }
 }
@@ -1526,7 +1527,10 @@ export function predictLocalPlayerStep(
       }
     } else if (p.cd.s1 <= 0) {
       if (pkId !== 4) {
-        p.cd.s1 = s1Cd;
+        p.cd.s1 =
+          pkId === 5 && (p.ovT ?? 0) > 0
+            ? Math.max(1, Math.round(s1Cd * B.pack5.ultS1CdMul))
+            : s1Cd;
       }
       const power = (I.ap ?? 0.75) > 0 ? Math.max(0.05, Math.min(1, I.ap ?? 0.75)) : 0.75;
       if (pkId === 0) {
@@ -1577,6 +1581,7 @@ export function predictLocalPlayerStep(
     } else if (pkId === 5) {
       p.ovT = B.pack5.ultDur;
       p.elec = 100;
+      p.cd.s1 = Math.min(p.cd.s1, Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul)));
     }
   }
 }
@@ -1890,7 +1895,10 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         }
       } else if (p.cd.s1 <= 0) {
         if (pkId !== 4) {
-          p.cd.s1 = s1Cd;
+          p.cd.s1 =
+            pkId === 5 && (p.ovT ?? 0) > 0
+              ? Math.max(1, Math.round(s1Cd * B.pack5.ultS1CdMul))
+              : s1Cd;
         }
         cast(S, i, pkId, 1, ax, ay, I.ap ?? 0.75);
       }
@@ -2422,7 +2430,7 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
   } else if (pk === 4) {
     want = isLowHp ? 175 : me.satC > 0 ? Math.max(46, B.pack4.s1OrbitRadius + 8) : 135;
   } else if (pk === 5) {
-    want = isLowHp ? 235 : (me.ovT ?? 0) > 0 ? 170 : 195;
+    want = isLowHp ? 250 : (me.ovT ?? 0) > 0 ? 205 : 225;
   } else {
     want = isLowHp ? 145 : 46;
   }
@@ -2594,6 +2602,26 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     }
   }
 
+  if (pk === 5 && me.burrow <= 0 && me.stun <= 0) {
+    const isOv = (me.ovT ?? 0) > 0;
+    const curElec = me.elec ?? 100;
+    const wasDc = (me.dcOn ?? 0) > 0;
+    const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+    if (isOv) {
+      I.s2 = 1;
+    } else if (curElec > 0) {
+      const startThr = mem.difficulty === 'easy' ? 55 : isLowHp ? 20 : 32;
+      const keepThr = mem.difficulty === 'easy' ? 22 : isLowHp ? 4 : 10;
+      const wantDangerRun = hasTargetPos && (d < (isLowHp ? 240 : 135) || (isLowHp && canSeeTarget && d < 300));
+      const wantChaseOrItem = (bestItem !== null) || (hasTargetPos && d > ecRange * 0.85);
+      const wantKiteCd = canSeeTarget && me.cd.s1 > 0 && d < 235 && curElec >= 50;
+      const wantMoveFast = wantDangerRun || wantChaseOrItem || wantKiteCd;
+      if (wantMoveFast && (curElec >= startThr || (wasDc && curElec >= keepThr))) {
+        I.s2 = 1;
+      }
+    }
+  }
+
   if (--mem.thinkTimer > 0) {
     return I;
   }
@@ -2609,6 +2637,15 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     const wantBurrowBypass = !canSeeTarget && hasTargetPos && mem.lastSeenAge < 90 && d > 90;
     const wantBurrowEscape = readyToAct && f && isLowHp && d < 120;
     if (wantBurrowGap || wantBurrowBypass || wantBurrowEscape) {
+      I.s1 = 1;
+      return I;
+    }
+  }
+
+  if (pk === 5 && me.cd.s1 <= 0 && !canSeeTarget && hasTargetPos && mem.lastSeenAge < 75) {
+    const isOv = (me.ovT ?? 0) > 0;
+    const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+    if (d <= ecRange * 0.92) {
       I.s1 = 1;
       return I;
     }
@@ -2686,13 +2723,10 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
   } else if (pk === 5) {
     const isOv = (me.ovT ?? 0) > 0;
     const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
-    if (me.ult >= 100 && d <= ecRange + 90) {
+    if (me.ult >= 100 && d <= ecRange + 110) {
       I.ult = 1;
     } else if (me.cd.s1 <= 0 && d <= ecRange * 0.96) {
       I.s1 = 1;
-    }
-    if (isOv || ((me.elec ?? 100) > 25 && (isLowHp || d > ecRange * 0.8 || d < 105))) {
-      I.s2 = 1;
     }
   }
 

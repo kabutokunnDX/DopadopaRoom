@@ -1467,7 +1467,29 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
     if (type === 'game:input') {
       if (room.status !== 'playing' || me.role !== 'player' || me.playerIndex === null) return;
       const cleanIn = sanitizePlayerInput(data.input);
-      room.inputs.set(me.playerIndex, cleanIn);
+      const prevIn = room.inputs.get(me.playerIndex);
+      if (prevIn) {
+        const isPack5 = (room.sim?.packs[me.playerIndex] ?? 0) === 5;
+        const prevHasSkill =
+          prevIn.s1 > 0 || (!isPack5 && prevIn.s2 > 0) || prevIn.ult > 0;
+        const curHasSkill =
+          cleanIn.s1 > 0 || (!isPack5 && cleanIn.s2 > 0) || cleanIn.ult > 0;
+        const keepPrevAim = prevHasSkill && !curHasSkill;
+        room.inputs.set(me.playerIndex, {
+          mx: cleanIn.mx,
+          my: cleanIn.my,
+          ax: keepPrevAim ? prevIn.ax : cleanIn.ax,
+          ay: keepPrevAim ? prevIn.ay : cleanIn.ay,
+          ap: keepPrevAim ? prevIn.ap : cleanIn.ap,
+          atk: cleanIn.atk || prevIn.atk ? 1 : 0,
+          s1: cleanIn.s1 || prevIn.s1 ? 1 : 0,
+          s2: isPack5 ? cleanIn.s2 : cleanIn.s2 || prevIn.s2 ? 1 : 0,
+          dodge: cleanIn.dodge || prevIn.dodge ? 1 : 0,
+          ult: cleanIn.ult || prevIn.ult ? 1 : 0,
+        });
+      } else {
+        room.inputs.set(me.playerIndex, cleanIn);
+      }
       if (typeof data.seq === 'number' && Number.isFinite(data.seq)) {
         room.acks[me.playerIndex] = Math.max(room.acks[me.playerIndex] ?? 0, Math.floor(data.seq));
       }
@@ -1549,14 +1571,16 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
         if (sim.ev.length > 0) {
           room.pendingEvents.push(...sim.ev);
         }
-        // Clear one-shot action flags after applying
+        // Clear one-shot action flags after applying (keep held s2 for Bolt/pack5 Discharge)
         for (const [idx, inp] of room.inputs.entries()) {
-          if (inp.atk || inp.s1 || inp.s2 || inp.dodge || inp.ult) {
+          const keepS2 = (sim.packs[idx] ?? 0) === 5;
+          const clearS2 = !keepS2 && inp.s2;
+          if (inp.atk || inp.s1 || clearS2 || inp.dodge || inp.ult) {
             room.inputs.set(idx, {
               ...inp,
               atk: 0,
               s1: 0,
-              s2: 0,
+              s2: keepS2 ? inp.s2 : 0,
               dodge: 0,
               ult: 0,
             });

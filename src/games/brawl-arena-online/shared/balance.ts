@@ -146,6 +146,7 @@ export interface ArenaPack5Balance {
   ultS1RangeMul: number;
   ultS1WidthMul: number;
   ultS1DmgMul: number;
+  ultS1CdMul: number;
   ultS2SpdMul: number;
 }
 
@@ -317,6 +318,7 @@ export const ARENA_BALANCE_LIMITS: {
     ultS1RangeMul: { min: 1, max: 2.5, step: 0.05 },
     ultS1WidthMul: { min: 1, max: 3, step: 0.05 },
     ultS1DmgMul: { min: 1, max: 2.5, step: 0.05 },
+    ultS1CdMul: { min: 0.1, max: 1, step: 0.05 },
     ultS2SpdMul: { min: 1.1, max: 4, step: 0.05 },
   },
 };
@@ -464,6 +466,7 @@ export const DEFAULT_ARENA_BALANCE: ArenaBalanceConfig = {
     ultS1RangeMul: 1.45,
     ultS1WidthMul: 1.75,
     ultS1DmgMul: 1.2,
+    ultS1CdMul: 0.35,
     ultS2SpdMul: 1.8,
   },
 };

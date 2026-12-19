@@ -210,6 +210,7 @@ const SECTION_META: Array<{
       { key: 'ultS1RangeMul', label: 'ULT S1 射程倍率' },
       { key: 'ultS1WidthMul', label: 'ULT S1 範囲幅倍率' },
       { key: 'ultS1DmgMul', label: 'ULT S1 ダメージ倍率' },
+      { key: 'ultS1CdMul', label: 'ULT S1 CT倍率' },
       { key: 'ultS2SpdMul', label: 'ULT S2 移動速度倍率' },
     ],
   },

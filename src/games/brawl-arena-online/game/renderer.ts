@@ -2393,7 +2393,9 @@ export class ArenaRenderer {
               ? B.pack3.s1Cd
               : pkId === 4
                 ? B.pack4.s1Cd
-                : B.pack5.s1Cd;
+                : (me.ovT ?? 0) > 0
+                  ? Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul))
+                  : B.pack5.s1Cd;
     const s2MaxCd =
       pkId === 0
         ? B.pack0.s2Cd

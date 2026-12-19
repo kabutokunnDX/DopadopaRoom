@@ -87,6 +87,7 @@ export class InputController {
   };
   public stick: StickState | null = null;
   public touchMode = false;
+  private dodgeBuf = 0;
 
   private getMetrics: () => ViewportMetrics;
   private getLocalPack: () => number;
@@ -298,6 +299,7 @@ export class InputController {
         });
         if (btn.id === 'dodge') {
           this.pend.dodge = 1;
+          this.dodgeBuf = 8;
         }
       } else if (!this.stick && px < W * 0.52) {
         capturePointer(e.pointerId);
@@ -413,6 +415,7 @@ export class InputController {
       if (e.code === 'KeyR') this.pend.ult = 1;
       if (e.code === 'Space') {
         this.pend.dodge = 1;
+        this.dodgeBuf = 8;
         e.preventDefault();
       }
     };
@@ -451,8 +454,20 @@ export class InputController {
   public clearPending(): void {
     this.pend.s1 = 0;
     this.pend.s2 = 0;
-    this.pend.ult = 0;
     this.pend.dodge = 0;
+    this.pend.ult = 0;
+    this.pend.aim = null;
+    this.pend.ap = null;
+    this.pend.autoTarget = null;
+    this.pend.fromTouch = false;
+    this.dodgeBuf = 0;
+  }
+
+  private clearSampledPending(): void {
+    this.pend.s1 = 0;
+    this.pend.s2 = 0;
+    this.pend.dodge = 0;
+    this.pend.ult = 0;
     this.pend.aim = null;
     this.pend.ap = null;
     this.pend.autoTarget = null;
@@ -535,9 +550,33 @@ export class InputController {
     I.s1 = this.pend.s1 | 0;
     I.s2 = pkId === 5 ? (this.keys.KeyE || touchS2Held ? 1 : 0) : this.pend.s2 | 0;
     I.ult = this.pend.ult | 0;
-    I.dodge = this.pend.dodge | 0;
 
-    this.clearPending();
+    const canDodgeNow =
+      Boolean(me) &&
+      me.hp > 0 &&
+      me.cd.dodge <= 0 &&
+      me.dodge <= 0 &&
+      me.stun <= 0 &&
+      me.rush <= 0 &&
+      me.glide <= 0 &&
+      me.burrow <= 0;
+    if (this.pend.dodge || this.dodgeBuf > 0) {
+      if (canDodgeNow) {
+        I.dodge = 1;
+        this.dodgeBuf = 0;
+      } else {
+        if (this.pend.dodge) {
+          this.dodgeBuf = 8;
+        } else {
+          this.dodgeBuf--;
+        }
+        I.dodge = 0;
+      }
+    } else {
+      I.dodge = 0;
+    }
+
+    this.clearSampledPending();
     return I;
   }
 }
