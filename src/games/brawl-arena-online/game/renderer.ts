@@ -50,6 +50,19 @@ interface WindEffect {
   maxLife: number;
 }
 
+interface ChainEffect {
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  w: number;
+  ov: boolean;
+  chains: Array<[number, number, number, number]>;
+  life: number;
+  maxLife: number;
+  seed: number;
+}
+
 interface GuideShape {
   len?: number;
   w?: number;
@@ -71,30 +84,44 @@ const GUIDE: Record<
   2: { s1: { len: 600, w: 38 }, s2: { r: 200, a: 1.02 } },
   3: { s1: { c: 32 }, s2: { c: 90 }, ult: { c: 38 } },
   4: { s1: { c: 44 }, s2: { c: 28 }, ult: { c: 34 } },
+  5: { s1: { len: 340, w: 26 }, s2: { c: 28 }, ult: { c: 38 } },
 };
+
+const SHARED_BUTTON_IMGS: Partial<Record<ActionButtonId, HTMLImageElement>> = {};
+let buttonImgsInitialized = false;
+
+function getSharedButtonImgs(): Partial<Record<ActionButtonId, HTMLImageElement>> {
+  if (!buttonImgsInitialized && typeof Image !== 'undefined') {
+    buttonImgsInitialized = true;
+    (Object.keys(BUTTON_IMAGES) as ActionButtonId[]).forEach((id) => {
+      const img = new Image();
+      img.src = BUTTON_IMAGES[id];
+      SHARED_BUTTON_IMGS[id] = img;
+    });
+  }
+  return SHARED_BUTTON_IMGS;
+}
 
 export class ArenaRenderer {
   private particles: Particle[] = [];
   private trails: TrailDot[] = [];
   private winds: WindEffect[] = [];
+  private chains: ChainEffect[] = [];
   private shake = 0;
   public cam = { x: 0, y: 0 };
-  private buttonImgs: Partial<Record<ActionButtonId, HTMLImageElement>> = {};
+  private buttonImgs: Partial<Record<ActionButtonId, HTMLImageElement>>;
+  private staticArenaCanvas: HTMLCanvasElement | null = null;
+  private staticArenaKey = '';
 
   constructor() {
-    if (typeof Image !== 'undefined') {
-      (Object.keys(BUTTON_IMAGES) as ActionButtonId[]).forEach((id) => {
-        const img = new Image();
-        img.src = BUTTON_IMAGES[id];
-        this.buttonImgs[id] = img;
-      });
-    }
+    this.buttonImgs = getSharedButtonImgs();
   }
 
   public reset(): void {
     this.particles = [];
     this.trails = [];
     this.winds = [];
+    this.chains = [];
     this.shake = 0;
     this.cam = { x: 0, y: 0 };
   }
@@ -479,6 +506,80 @@ export class ArenaRenderer {
             c: i % 3 === 0 ? '#e2e8f0' : i % 2 === 0 ? '#a78bfa' : '#1e1b4b',
           });
         }
+      } else if (e.t === 'chain') {
+        const isOv = Boolean(e.ov);
+        if (playAudio) audio.electricChain(isOv);
+        this.shake = Math.max(this.shake, isOv ? 5.5 : 3.2);
+        this.chains.push({
+          x: e.x,
+          y: e.y,
+          x2: e.x2,
+          y2: e.y2,
+          w: e.w,
+          ov: isOv,
+          chains: e.chains ?? [],
+          life: isOv ? 18 : 15,
+          maxLife: isOv ? 18 : 15,
+          seed: Math.random() * 1000,
+        });
+        for (let i = 0; i < (isOv ? 14 : 9); i++) {
+          const t = Math.random();
+          const px = e.x + (e.x2 - e.x) * t;
+          const py = e.y + (e.y2 - e.y) * t;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 1.2 + Math.random() * 2.8;
+          this.particles.push({
+            x: px,
+            y: py,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 10 + Math.random() * 6,
+            maxLife: 16,
+            size: isOv ? 3.5 : 2.6,
+            c: i % 2 === 0 ? '#fef08a' : '#facc15',
+            glow: true,
+          });
+        }
+      } else if (e.t === 'ov') {
+        if (playAudio) audio.overVoltage();
+        this.shake = Math.max(this.shake, 6.5);
+        this.particles.push({
+          ring: 68,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: 20,
+          maxLife: 20,
+          size: 4,
+          c: '#facc15',
+        });
+        this.particles.push({
+          ring: 42,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: 14,
+          maxLife: 14,
+          size: 3,
+          c: '#fefce8',
+        });
+        for (let i = 0; i < 16; i++) {
+          const a = (Math.PI * 2 * i) / 16;
+          const sp = 2.6 + Math.random() * 3.2;
+          this.particles.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 16,
+            maxLife: 16,
+            size: 3.4,
+            c: i % 2 === 0 ? '#fef9c3' : '#eab308',
+            glow: true,
+          });
+        }
       } else if (e.t === 'ult') {
         if (playAudio) audio.ult();
         this.shake = 7;
@@ -526,6 +627,15 @@ export class ArenaRenderer {
           audio.roundResult(e.w === getTeamOf(localIdx, teamSize));
         }
       }
+    }
+    if (this.particles.length > 260) {
+      this.particles.splice(0, this.particles.length - 260);
+    }
+    if (this.chains.length > 24) {
+      this.chains.splice(0, this.chains.length - 24);
+    }
+    if (this.winds.length > 24) {
+      this.winds.splice(0, this.winds.length - 24);
     }
   }
 
@@ -607,8 +717,13 @@ export class ArenaRenderer {
     g.translate(-this.cam.x, -this.cam.y);
 
     const arenaId = S.rules?.arenaId ?? 'arenaA';
-    this.drawArenaFloor(g, ts, arenaId);
-    this.drawWalls(g, arenaId);
+    const staticCanvas = this.ensureStaticArena(arenaId, ts);
+    if (staticCanvas) {
+      g.drawImage(staticCanvas, 0, 0);
+    } else {
+      this.drawArenaFloor(g, ts, arenaId);
+      this.drawWalls(g, arenaId);
+    }
     this.drawCrates(g, S);
     this.drawItems(g, S);
     if (!isSpectator && me && me.hp > 0) {
@@ -622,7 +737,16 @@ export class ArenaRenderer {
       const p = S.players[i];
       if (!p || p.hp <= 0) continue;
       if (!this.isTargetVisible(S, localIdx, i)) continue;
-      if (p.rush > 0 || p.glide > 0 || p.dodge > 0 || p.burrow > 0 || p.swing > 0 || (p.ultT > 0 && p.ultK === 3)) {
+      if (
+        p.rush > 0 ||
+        p.glide > 0 ||
+        p.dodge > 0 ||
+        p.burrow > 0 ||
+        p.swing > 0 ||
+        (p.dcOn ?? 0) > 0 ||
+        (p.ovT ?? 0) > 0 ||
+        (p.ultT > 0 && p.ultK === 3)
+      ) {
         this.trails.push({
           x: p.x,
           y: p.y,
@@ -633,11 +757,16 @@ export class ArenaRenderer {
               ? '#92400e'
               : p.ultK === 3 && p.ultT > 0
                 ? '#d97706'
-                : p.swing > 0
-                  ? '#a78bfa'
-                  : this.getPlayerColor(S, localIdx, i),
+                : (p.dcOn ?? 0) > 0 || (p.ovT ?? 0) > 0
+                  ? '#facc15'
+                  : p.swing > 0
+                    ? '#a78bfa'
+                    : this.getPlayerColor(S, localIdx, i),
           r: p.burrow > 0 ? 10 : CFG.R * 0.85,
         });
+        if (this.trails.length >= 140) {
+          this.trails.shift();
+        }
       }
     }
     this.drawTrails(g);
@@ -646,6 +775,7 @@ export class ArenaRenderer {
     this.drawShots(g, S, localIdx);
     this.drawBombs(g, S, localIdx);
     this.drawWinds(g);
+    this.drawChains(g);
     this.drawParticles(g);
     if (!isSpectator && me && me.hp > 0) {
       this.drawDarkness(g, me);
@@ -668,6 +798,27 @@ export class ArenaRenderer {
     if (!isSpectator && showTouchControls && (S.phase === 'fight' || S.phase === 'count')) {
       this.drawTouchUI(g, S, localIdx, input, u);
     }
+  }
+
+  private ensureStaticArena(arenaId: ArenaId, teamSize: 1 | 2): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const key = `${arenaId}_${teamSize}`;
+    if (this.staticArenaCanvas && this.staticArenaKey === key) {
+      return this.staticArenaCanvas;
+    }
+    const c = this.staticArenaCanvas ?? document.createElement('canvas');
+    if (c.width !== CFG.W || c.height !== CFG.H) {
+      c.width = CFG.W;
+      c.height = CFG.H;
+    }
+    const cg = c.getContext('2d');
+    if (!cg) return null;
+    cg.clearRect(0, 0, CFG.W, CFG.H);
+    this.drawArenaFloor(cg, teamSize, arenaId);
+    this.drawWalls(cg, arenaId);
+    this.staticArenaCanvas = c;
+    this.staticArenaKey = key;
+    return c;
   }
 
   private drawArenaFloor(
@@ -1137,6 +1288,42 @@ export class ArenaRenderer {
         g.arc(tx, ty, B.pack4.ultCoreRadius, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+      } else if (pkn === 5 && item.b === 's1') {
+        const isOv = (me.ovT ?? 0) > 0;
+        const len = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+        const w = B.pack5.s1Width * (isOv ? B.pack5.ultS1WidthMul : 1);
+        g.save();
+        g.rotate(ang);
+        g.fillStyle = isOv ? 'rgba(250, 204, 21, 0.24)' : 'rgba(234, 179, 8, 0.16)';
+        g.strokeStyle = isOv ? 'rgba(254, 240, 138, 0.95)' : 'rgba(250, 204, 21, 0.85)';
+        g.fillRect(0, -w / 2, len, w);
+        g.strokeRect(0, -w / 2, len, w);
+        // Zigzag centerline preview
+        g.beginPath();
+        g.strokeStyle = 'rgba(254, 249, 195, 0.75)';
+        g.lineWidth = isOv ? 2.4 : 1.6;
+        const steps = 8;
+        g.moveTo(0, 0);
+        for (let k = 1; k < steps; k++) {
+          g.lineTo((len * k) / steps, (k % 2 === 0 ? -1 : 1) * (w * 0.28));
+        }
+        g.lineTo(len, 0);
+        g.stroke();
+        g.restore();
+      } else if (pkn === 5 && item.b === 's2') {
+        g.fillStyle = 'rgba(250, 204, 21, 0.16)';
+        g.strokeStyle = 'rgba(253, 224, 71, 0.88)';
+        g.beginPath();
+        g.arc(0, 0, CFG.R + 18, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      } else if (pkn === 5 && item.b === 'ult') {
+        g.fillStyle = 'rgba(250, 204, 21, 0.2)';
+        g.strokeStyle = 'rgba(254, 240, 138, 0.95)';
+        g.beginPath();
+        g.arc(0, 0, CFG.R + 26, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
       } else if (G.c) {
         g.beginPath();
         g.arc(0, 0, G.c, 0, Math.PI * 2);
@@ -1447,6 +1634,63 @@ export class ArenaRenderer {
       };
       drawOrbFist(-10.5, leftExtend);
       drawOrbFist(10.5, rightExtend);
+    } else if (packId === 5) {
+      // Electric static ring behind fighter
+      g.save();
+      g.rotate(tick * 0.16);
+      g.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a0 = (k * Math.PI * 2) / 6;
+        const aMid = a0 + 0.22;
+        g.moveTo(Math.cos(a0) * (CFG.R + 3), Math.sin(a0) * (CFG.R + 3));
+        g.lineTo(Math.cos(aMid) * (CFG.R + 8.5), Math.sin(aMid) * (CFG.R + 8.5));
+        g.lineTo(Math.cos(a0 + 0.44) * (CFG.R + 3), Math.sin(a0 + 0.44) * (CFG.R + 3));
+      }
+      g.stroke();
+      g.restore();
+
+      // Yellow base body
+      g.fillStyle = pk.c;
+      g.beginPath();
+      g.arc(0, 0, CFG.R - 1, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#fef9c3';
+      g.lineWidth = 2;
+      g.stroke();
+
+      // Dark contrast lightning visor & bolt emblem
+      g.fillStyle = '#422006';
+      g.beginPath();
+      g.moveTo(-6, -7);
+      g.lineTo(5, 0);
+      g.lineTo(-6, 7);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#fef08a';
+      g.beginPath();
+      g.moveTo(2, -7);
+      g.lineTo(-2, -1);
+      g.lineTo(3, -1);
+      g.lineTo(-2, 7);
+      g.lineTo(6, -1);
+      g.lineTo(1, -1);
+      g.closePath();
+      g.fill();
+
+      // Spark gauntlets
+      const drawSparkFist = (yOff: number, ext: number) => {
+        g.fillStyle = '#facc15';
+        g.beginPath();
+        g.arc(11 + ext, yOff, 5.2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#fefce8';
+        g.lineWidth = 1.6;
+        g.stroke();
+      };
+      drawSparkFist(-10.5, leftExtend);
+      drawSparkFist(10.5, rightExtend);
     } else {
       g.fillStyle = '#451a03';
       g.beginPath();
@@ -1576,6 +1820,35 @@ export class ArenaRenderer {
           g.stroke();
           g.restore();
         }
+        if ((p.ovT ?? 0) > 0 || (p.dcOn ?? 0) > 0) {
+          const isOv = (p.ovT ?? 0) > 0;
+          g.save();
+          g.rotate(S.tick * (isOv ? 0.42 : 0.28));
+          g.strokeStyle = isOv ? '#fef08a' : 'rgba(250, 204, 21, 0.9)';
+          g.lineWidth = isOv ? 2.6 : 1.8;
+          const bolts = isOv ? 6 : 4;
+          const br = CFG.R + (isOv ? 11 : 7);
+          for (let k = 0; k < bolts; k++) {
+            const ba = (k * Math.PI * 2) / bolts;
+            g.beginPath();
+            g.moveTo(Math.cos(ba) * (br - 3), Math.sin(ba) * (br - 3));
+            g.lineTo(Math.cos(ba + 0.18) * (br + 4), Math.sin(ba + 0.18) * (br + 4));
+            g.lineTo(Math.cos(ba + 0.34) * (br - 2), Math.sin(ba + 0.34) * (br - 2));
+            g.stroke();
+          }
+          g.restore();
+        }
+        if ((p.slow ?? 0) > 0) {
+          g.save();
+          g.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+          g.lineWidth = 1.8;
+          g.setLineDash([3, 3]);
+          g.beginPath();
+          g.arc(0, 0, CFG.R + 5, 0, Math.PI * 2);
+          g.stroke();
+          g.setLineDash([]);
+          g.restore();
+        }
         g.rotate(ang);
         this.drawFighterSprite(g, S.packs[i] ?? 0, teamCol, p.atkT, p.atkSide, p.boost > 0, S.tick);
         g.restore();
@@ -1602,10 +1875,22 @@ export class ArenaRenderer {
       g.fillStyle = teamCol;
       g.fillRect(bx, by, bw * Math.max(0, Math.min(1, p.hp / maxHp)), 4);
 
+      if ((S.packs[i] ?? 0) === 5) {
+        const eRatio = (p.ovT ?? 0) > 0 ? 1 : Math.max(0, Math.min(1, (p.elec ?? 100) / 100));
+        const ey = p.y + CFG.R + 7;
+        g.fillStyle = 'rgba(9, 13, 20, 0.88)';
+        g.fillRect(bx - 1, ey - 1, bw + 2, 6);
+        g.fillStyle = (p.ovT ?? 0) > 0 ? '#fef08a' : (p.dcOn ?? 0) > 0 ? '#fde047' : '#eab308';
+        g.fillRect(bx, ey, bw * eRatio, 4);
+      }
+
       const tags: string[] = [];
       if (p.burrow > 0) tags.push('潜伏');
       if (isSpinningUlt) tags.push('無敵');
       if (p.swing > 0) tags.push('加速');
+      if ((p.ovT ?? 0) > 0) tags.push('OV');
+      else if ((p.dcOn ?? 0) > 0) tags.push('放電');
+      if ((p.slow ?? 0) > 0) tags.push('減速');
       if (p.dot > 0) tags.push('毒');
       if (p.boost > 0) tags.push('強化');
       const baseName = playerNames[i] ?? `P${i + 1}`;
@@ -1935,6 +2220,93 @@ export class ArenaRenderer {
     });
   }
 
+  private drawZigzagBolt(
+    g: CanvasRenderingContext2D,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    amp: number,
+    segments: number,
+    seed: number,
+    life: number
+  ): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    g.beginPath();
+    g.moveTo(x1, y1);
+    for (let k = 1; k < segments; k++) {
+      const t = k / segments;
+      const dir = k % 2 === 0 ? -1 : 1;
+      const jitter = Math.sin(seed + k * 7.3 + life * 1.9) * 0.45 + dir * 0.75;
+      const off = jitter * amp;
+      g.lineTo(x1 + dx * t + nx * off, y1 + dy * t + ny * off);
+    }
+    g.lineTo(x2, y2);
+    g.stroke();
+  }
+
+  private drawChains(g: CanvasRenderingContext2D): void {
+    this.chains = this.chains.filter((ch) => {
+      ch.life--;
+      const alpha = Math.max(0, ch.life / ch.maxLife);
+      const len = Math.hypot(ch.x2 - ch.x, ch.y2 - ch.y) || 1;
+      const segs = Math.max(6, Math.min(18, Math.round(len / 28)));
+      const amp = Math.max(8, Math.min(28, ch.w * 0.55));
+
+      g.save();
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+
+      // Soft wide electric corridor glow
+      g.globalAlpha = alpha * (ch.ov ? 0.28 : 0.18);
+      g.strokeStyle = '#eab308';
+      g.lineWidth = ch.w * (ch.ov ? 1.15 : 0.95);
+      g.beginPath();
+      g.moveTo(ch.x, ch.y);
+      g.lineTo(ch.x2, ch.y2);
+      g.stroke();
+
+      // Main outer jagged bolt
+      g.globalAlpha = alpha * 0.92;
+      g.strokeStyle = ch.ov ? '#fde047' : '#facc15';
+      g.lineWidth = ch.ov ? 9 : 6.5;
+      this.drawZigzagBolt(g, ch.x, ch.y, ch.x2, ch.y2, amp, segs, ch.seed, ch.life);
+
+      // Secondary counter-phase lightning ribbon
+      g.globalAlpha = alpha * 0.72;
+      g.strokeStyle = '#fef08a';
+      g.lineWidth = ch.ov ? 4.5 : 3;
+      this.drawZigzagBolt(g, ch.x, ch.y, ch.x2, ch.y2, amp * 0.72, segs + 2, ch.seed + 31.7, ch.life);
+
+      // Hot white core
+      g.globalAlpha = alpha;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = ch.ov ? 3 : 2;
+      this.drawZigzagBolt(g, ch.x, ch.y, ch.x2, ch.y2, amp * 0.55, segs, ch.seed + 3.1, ch.life);
+
+      // 2v2 chain arcs jumping to nearby second enemy
+      for (const [cx1, cy1, cx2, cy2] of ch.chains) {
+        const cLen = Math.hypot(cx2 - cx1, cy2 - cy1) || 1;
+        const cSegs = Math.max(5, Math.min(12, Math.round(cLen / 26)));
+        g.globalAlpha = alpha * 0.9;
+        g.strokeStyle = '#facc15';
+        g.lineWidth = ch.ov ? 7 : 5;
+        this.drawZigzagBolt(g, cx1, cy1, cx2, cy2, 12, cSegs, ch.seed + 19.4, ch.life);
+        g.globalAlpha = alpha;
+        g.strokeStyle = '#fefce8';
+        g.lineWidth = 2;
+        this.drawZigzagBolt(g, cx1, cy1, cx2, cy2, 9, cSegs, ch.seed + 19.4, ch.life);
+      }
+
+      g.restore();
+      return ch.life > 0;
+    });
+  }
+
   private drawParticles(g: CanvasRenderingContext2D): void {
     this.particles = this.particles.filter((p) => {
       p.x += p.vx;
@@ -2019,7 +2391,9 @@ export class ArenaRenderer {
             ? B.pack2.s1Cd
             : pkId === 3
               ? B.pack3.s1Cd
-              : B.pack4.s1Cd;
+              : pkId === 4
+                ? B.pack4.s1Cd
+                : B.pack5.s1Cd;
     const s2MaxCd =
       pkId === 0
         ? B.pack0.s2Cd
@@ -2029,7 +2403,9 @@ export class ArenaRenderer {
             ? B.pack2.s2Cd
             : pkId === 3
               ? B.pack3.s2Cd
-              : B.pack4.s2Cd;
+              : pkId === 4
+                ? B.pack4.s2Cd
+                : B.pack5.s2Cd;
     const dodgeMaxCd = B.common.dodgeCd;
 
     const settings = input.getControlsSettings();
@@ -2117,8 +2493,13 @@ export class ArenaRenderer {
           cdRatio = me.cd.s1 / Math.max(1, s1MaxCd);
         }
       } else if (b.id === 's2') {
-        cdFrames = me.cd.s2;
-        cdRatio = me.cd.s2 / Math.max(1, s2MaxCd);
+        if (pkId === 5) {
+          cdFrames = 0;
+          cdRatio = 0;
+        } else {
+          cdFrames = me.cd.s2;
+          cdRatio = me.cd.s2 / Math.max(1, s2MaxCd);
+        }
       }
 
       const ready = cdRatio <= 0;
@@ -2224,7 +2605,11 @@ export class ArenaRenderer {
           ? '解除'
           : isSatFireBtn
             ? `発射(${me.satC})`
-            : b.label;
+            : pkId === 5 && b.id === 's2'
+              ? (me.ovT ?? 0) > 0
+                ? '∞'
+                : `${Math.round(me.elec ?? 100)}%`
+              : b.label;
         const fontSize = Math.max(9, b.r * (displayLabel.length > 3 ? 0.25 : 0.3));
         g.font = `bold ${fontSize}px "Noto Sans JP", sans-serif`;
         g.textAlign = 'center';
@@ -2232,9 +2617,28 @@ export class ArenaRenderer {
         const ly = b.y + b.r - 3;
         g.fillStyle = 'rgba(0, 0, 0, 0.9)';
         g.fillText(displayLabel, b.x + 1, ly + 1);
-        g.fillStyle = isBurrowCancelBtn ? '#fde68a' : isSatFireBtn ? '#ddd6fe' : '#f8fafc';
+        g.fillStyle = isBurrowCancelBtn
+          ? '#fde68a'
+          : isSatFireBtn
+            ? '#ddd6fe'
+            : pkId === 5 && b.id === 's2'
+              ? '#fef08a'
+              : '#f8fafc';
         g.fillText(displayLabel, b.x, ly);
         g.textBaseline = 'alphabetic';
+      }
+
+      if (pkId === 5 && b.id === 's2') {
+        const barW = b.r * 1.9;
+        const barH = 6;
+        const barX = b.x - barW / 2;
+        const barY = b.y + b.r + 5;
+        const isOv = (me.ovT ?? 0) > 0;
+        const eRatio = isOv ? 1 : Math.max(0, Math.min(1, (me.elec ?? 100) / 100));
+        g.fillStyle = 'rgba(9, 13, 20, 0.9)';
+        g.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        g.fillStyle = isOv ? '#fef08a' : (me.dcOn ?? 0) > 0 ? '#fde047' : '#eab308';
+        g.fillRect(barX, barY, barW * eRatio, barH);
       }
 
       g.restore();

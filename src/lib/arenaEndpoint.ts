@@ -7,7 +7,7 @@
  *
  * 空文字 `""` のままにすると、現在アクセスしているページと同一オリジン（`/ws`, `/api/arena/*`）を使用します。
  */
-export const DEFAULT_ARENA_WS_URL = '';
+export const DEFAULT_ARENA_WS_URL = 'wss://dopadoparoom.fly.dev/ws';
 
 function getConfiguredRawUrl(): string {
   const envWs =

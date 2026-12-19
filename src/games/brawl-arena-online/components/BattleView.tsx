@@ -78,6 +78,10 @@ interface PlayerHudInfo {
   satC: number;
   satT: number;
   satFireCd: number;
+  elec: number;
+  dcOn: number;
+  ovT: number;
+  slow: number;
   dmgDealt: number;
   cratesBroken: number;
   active: boolean;
@@ -119,6 +123,10 @@ function extractHud(S: SimState): HudState {
       satC: p?.satC ?? 0,
       satT: p?.satT ?? 0,
       satFireCd: p?.satFireCd ?? 0,
+      elec: p?.elec ?? 100,
+      dcOn: p?.dcOn ?? 0,
+      ovT: p?.ovT ?? 0,
+      slow: p?.slow ?? 0,
       dmgDealt: Math.round(p?.dmgDealt ?? 0),
       cratesBroken: p?.cratesBroken ?? 0,
       active: !inactive.includes(index),
@@ -174,6 +182,11 @@ function copyRemotePlayerState(
   dst.satT = b.satT;
   dst.satFireCd = b.satFireCd;
   dst.satA = b.satA;
+  dst.slow = b.slow ?? 0;
+  dst.slowMul = b.slowMul ?? 1;
+  dst.elec = b.elec ?? 100;
+  dst.dcOn = b.dcOn ?? 0;
+  dst.ovT = b.ovT ?? 0;
   dst.atkT = b.atkT;
   dst.atkSide = b.atkSide;
   dst.rush = b.rush;
@@ -255,9 +268,30 @@ function toViewEvent(e: SimEvent): SimEvent {
     case 'sat':
     case 'swing':
     case 'bh':
+    case 'ov':
     case 'ult':
     case 'item':
       return { ...e, x: CFG.W - e.x, y: CFG.H - e.y };
+    case 'chain':
+      return {
+        ...e,
+        x: CFG.W - e.x,
+        y: CFG.H - e.y,
+        x2: CFG.W - e.x2,
+        y2: CFG.H - e.y2,
+        ...(e.chains
+          ? {
+              chains: e.chains.map(
+                ([x1, y1, x2, y2]): [number, number, number, number] => [
+                  CFG.W - x1,
+                  CFG.H - y1,
+                  CFG.W - x2,
+                  CFG.H - y2,
+                ]
+              ),
+            }
+          : {}),
+      };
     case 'wind':
       return { ...e, x: CFG.W - e.x, y: CFG.H - e.y, ax: -e.ax, ay: -e.ay };
     default:
@@ -286,22 +320,31 @@ export const BattleView: React.FC<BattleViewProps> = ({
 }) => {
   const effectiveLocalIdx = isSpectator ? -1 : localIndex;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const simRef = useRef<SimState>(newState(Date.now(), initialPacks, balance, rules));
+  const simRef = useRef<SimState>(null as unknown as SimState);
+  if (simRef.current === null) {
+    simRef.current = newState(Date.now(), initialPacks, balance, rules);
+  }
   const snapBufferRef = useRef<Array<{ recvTime: number; snap: ServerSnapshot }>>([]);
   const inputSeqRef = useRef<number>(0);
   const pendingInputsRef = useRef<Array<{ seq: number; input: PlayerInput }>>([]);
   const predPlayerRef = useRef<PlayerState | null>(null);
   const predErrRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lastHudPushRef = useRef<number>(0);
-  const rendererRef = useRef<ArenaRenderer>(new ArenaRenderer());
+  const rendererRef = useRef<ArenaRenderer>(null as unknown as ArenaRenderer);
+  if (rendererRef.current === null) {
+    rendererRef.current = new ArenaRenderer();
+  }
   const metricsRef = useRef<ViewportMetrics>({ W: 800, H: 450, sc: 1, ox: 0, oy: 0, u: 1 });
   const inputRef = useRef<InputController | null>(null);
-  const cpuMemsRef = useRef<CpuMemory[]>([
-    createCpuMemory(cpuDifficulty),
-    createCpuMemory(cpuDifficulty),
-    createCpuMemory(cpuDifficulty),
-    createCpuMemory(cpuDifficulty),
-  ]);
+  const cpuMemsRef = useRef<CpuMemory[]>(null as unknown as CpuMemory[]);
+  if (cpuMemsRef.current === null) {
+    cpuMemsRef.current = [
+      createCpuMemory(cpuDifficulty),
+      createCpuMemory(cpuDifficulty),
+      createCpuMemory(cpuDifficulty),
+      createCpuMemory(cpuDifficulty),
+    ];
+  }
   const controlsSettingsRef = useRef(controlsSettings);
   controlsSettingsRef.current = controlsSettings;
   const playerNamesRef = useRef(playerNames);
@@ -1033,11 +1076,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       )}
 
       <div className="pointer-events-none absolute top-0 inset-x-0 px-2.5 sm:px-5 pt-2 flex items-start justify-between gap-2 z-10">
-        <div className="flex-1 max-w-[270px] bg-[#0B0F17]/82 backdrop-blur-sm border border-sky-500/25 rounded-lg px-2.5 sm:px-3 py-1.5">
+        <div className="flex-1 max-w-[270px] bg-[#0B0F17]/90 border border-sky-500/25 rounded-lg px-2.5 sm:px-3 py-1.5">
           {renderTeamCardPlayers(leftPlayers, 'left')}
         </div>
 
-        <div className="bg-[#0B0F17]/90 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 sm:px-3.5 py-1.5 flex items-center gap-2 sm:gap-3.5 shrink-0 shadow-lg">
+        <div className="bg-[#0B0F17]/94 border border-slate-700/80 rounded-xl px-2.5 sm:px-3.5 py-1.5 flex items-center gap-2 sm:gap-3.5 shrink-0 shadow-lg">
           <div className="flex flex-col items-center min-w-[24px]">
             <span className="text-[9px] font-bold tracking-wider text-sky-400/90 leading-none">
               {isSpectator ? 'BLUE' : ts === 2 ? 'YOU' : 'WIN'}
@@ -1090,7 +1133,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         </div>
 
         <div className="flex-1 max-w-[330px] flex flex-col items-end sm:flex-row sm:items-start justify-end gap-1.5 sm:gap-2">
-          <div className="w-full max-w-[270px] bg-[#0B0F17]/82 backdrop-blur-sm border border-rose-500/25 rounded-lg px-2.5 sm:px-3 py-1.5">
+          <div className="w-full max-w-[270px] bg-[#0B0F17]/90 border border-rose-500/25 rounded-lg px-2.5 sm:px-3 py-1.5">
             {renderTeamCardPlayers(rightPlayers, 'right')}
           </div>
 
@@ -1182,107 +1225,175 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const isBurrowing = meHud.burrow > 0;
         const isSatActive = myPack.id === 4 && meHud.satC > 0;
         const isSwingActive = myPack.id === 4 && meHud.swing > 0;
+        const isVolt = myPack.id === 5;
+        const isOvActive = isVolt && meHud.ovT > 0;
+        const isDcActive = isVolt && meHud.dcOn > 0;
+        const elecPct = isOvActive ? 100 : Math.max(0, Math.min(100, meHud.elec));
         return (
-          <div className="pointer-events-none absolute bottom-4 right-4 hidden sm:flex items-center gap-2 z-10">
-            <div className={`bg-[#0B0F17]/85 border border-slate-800 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] ${isBurrowing ? 'opacity-40' : ''}`}>
-              {renderSkillIcon('atk', '通常攻撃', isBurrowing)}
-              <div>
-                <div className="text-[10px] text-slate-400 font-mono-num">CLICK / J</div>
-                <div className={`font-bold leading-tight ${isBurrowing ? 'text-slate-500' : 'text-rose-400'}`}>
-                  {isBurrowing ? '潜伏中不可' : '通常攻撃'}
+          <div className="pointer-events-none absolute bottom-4 right-4 hidden sm:flex flex-col items-end gap-1.5 z-10">
+            <div className="flex items-center gap-2">
+              <div className={`bg-[#0B0F17]/85 border border-slate-800 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] ${isBurrowing ? 'opacity-40' : ''}`}>
+                {renderSkillIcon('atk', '通常攻撃', isBurrowing)}
+                <div>
+                  <div className="text-[10px] text-slate-400 font-mono-num">CLICK / J</div>
+                  <div className={`font-bold leading-tight ${isBurrowing ? 'text-slate-500' : 'text-rose-400'}`}>
+                    {isBurrowing ? '潜伏中不可' : '通常攻撃'}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div
-              className={`rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] border ${
-                isBurrowing
-                  ? 'bg-amber-950/80 border-amber-400'
-                  : isSatActive
-                    ? 'bg-violet-950/80 border-violet-400'
-                    : 'bg-[#0B0F17]/85 border-slate-800'
-              }`}
-            >
-              {renderSkillIcon('s1', myPack.s1.n, !isBurrowing && (isSatActive ? meHud.satFireCd > 0 : meHud.cdS1 > 0))}
-              <div>
-                <div className="text-[10px] text-slate-400 font-mono-num">Q</div>
-                <div
-                  className={`font-bold leading-tight ${
-                    isBurrowing
-                      ? 'text-amber-300'
+              <div
+                className={`rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] border ${
+                  isBurrowing
+                    ? 'bg-amber-950/80 border-amber-400'
+                    : isSatActive
+                      ? 'bg-violet-950/80 border-violet-400'
+                      : isOvActive
+                        ? 'bg-yellow-950/80 border-yellow-400'
+                        : 'bg-[#0B0F17]/85 border-slate-800'
+                }`}
+              >
+                {renderSkillIcon('s1', myPack.s1.n, !isBurrowing && (isSatActive ? meHud.satFireCd > 0 : meHud.cdS1 > 0))}
+                <div>
+                  <div className="text-[10px] text-slate-400 font-mono-num">
+                    {isOvActive ? 'Q · 拡大' : 'Q'}
+                  </div>
+                  <div
+                    className={`font-bold leading-tight ${
+                      isBurrowing
+                        ? 'text-amber-300'
+                        : isSatActive
+                          ? meHud.satFireCd <= 0
+                            ? 'text-violet-300'
+                            : 'text-slate-400'
+                          : isOvActive && meHud.cdS1 <= 0
+                            ? 'text-yellow-300'
+                            : meHud.cdS1 <= 0
+                              ? 'text-sky-400'
+                              : 'text-slate-500'
+                    }`}
+                  >
+                    {isBurrowing
+                      ? `解除 (${(meHud.burrow / 60).toFixed(1)}s)`
                       : isSatActive
                         ? meHud.satFireCd <= 0
-                          ? 'text-violet-300'
-                          : 'text-slate-400'
+                          ? `発射 残${meHud.satC}`
+                          : `残${meHud.satC} (${(meHud.satFireCd / 60).toFixed(1)}s)`
                         : meHud.cdS1 <= 0
-                          ? 'text-sky-400'
-                          : 'text-slate-500'
-                  }`}
-                >
-                  {isBurrowing
-                    ? `解除 (${(meHud.burrow / 60).toFixed(1)}s)`
-                    : isSatActive
-                      ? meHud.satFireCd <= 0
-                        ? `発射 残${meHud.satC}`
-                        : `残${meHud.satC} (${(meHud.satFireCd / 60).toFixed(1)}s)`
-                      : meHud.cdS1 <= 0
-                        ? myPack.s1.n
-                        : `${(meHud.cdS1 / 60).toFixed(1)}s`}
+                          ? myPack.s1.n
+                          : `${(meHud.cdS1 / 60).toFixed(1)}s`}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div
-              className={`rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] border ${
-                isSwingActive
-                  ? 'bg-violet-950/75 border-violet-400'
-                  : 'bg-[#0B0F17]/85 border-slate-800'
-              } ${isBurrowing ? 'opacity-40' : ''}`}
-            >
-              {renderSkillIcon('s2', myPack.s2.n, isBurrowing || (!isSwingActive && meHud.cdS2 > 0))}
-              <div>
-                <div className="text-[10px] text-slate-400 font-mono-num">E</div>
-                <div
-                  className={`font-bold leading-tight ${
-                    isBurrowing
-                      ? 'text-slate-500'
+              <div
+                className={`rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] border ${
+                  isSwingActive
+                    ? 'bg-violet-950/75 border-violet-400'
+                    : isVolt && (isDcActive || isOvActive)
+                      ? 'bg-yellow-950/80 border-yellow-400'
+                      : 'bg-[#0B0F17]/85 border-slate-800'
+                } ${isBurrowing ? 'opacity-40' : ''}`}
+              >
+                {renderSkillIcon('s2', myPack.s2.n, isBurrowing || (!isVolt && !isSwingActive && meHud.cdS2 > 0))}
+                <div>
+                  <div className="text-[10px] text-slate-400 font-mono-num">
+                    {isVolt ? 'E 長押し' : 'E'}
+                  </div>
+                  <div
+                    className={`font-bold leading-tight ${
+                      isBurrowing
+                        ? 'text-slate-500'
+                        : isSwingActive
+                          ? 'text-violet-300'
+                          : isVolt
+                            ? isOvActive
+                              ? 'text-yellow-200'
+                              : isDcActive
+                                ? 'text-yellow-300'
+                                : 'text-amber-300'
+                            : meHud.cdS2 <= 0
+                              ? 'text-emerald-400'
+                              : 'text-slate-500'
+                    }`}
+                  >
+                    {isBurrowing
+                      ? '潜伏中不可'
                       : isSwingActive
-                        ? 'text-violet-300'
-                        : meHud.cdS2 <= 0
-                          ? 'text-emerald-400'
+                        ? `加速 (${(meHud.swing / 60).toFixed(1)}s)`
+                        : isVolt
+                          ? isOvActive
+                            ? '∞ Discharge'
+                            : `${Math.round(elecPct)}%`
+                          : meHud.cdS2 <= 0
+                            ? myPack.s2.n
+                            : `${(meHud.cdS2 / 60).toFixed(1)}s`}
+                  </div>
+                </div>
+              </div>
+              <div className={`bg-[#0B0F17]/85 border border-slate-800 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] ${isBurrowing ? 'opacity-40' : ''}`}>
+                {renderSkillIcon('dodge', '回避', isBurrowing || meHud.cdDodge > 0)}
+                <div>
+                  <div className="text-[10px] text-slate-400 font-mono-num">SPACE</div>
+                  <div className={`font-bold leading-tight ${!isBurrowing && meHud.cdDodge <= 0 ? 'text-slate-200' : 'text-slate-500'}`}>
+                    {isBurrowing ? '潜伏中不可' : meHud.cdDodge <= 0 ? '回避' : `${(meHud.cdDodge / 60).toFixed(1)}s`}
+                  </div>
+                </div>
+              </div>
+              <div
+                className={`bg-[#0B0F17]/90 border rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[100px] ${
+                  isOvActive
+                    ? 'border-yellow-300 bg-yellow-950/75'
+                    : !isBurrowing && meHud.ult >= 100
+                      ? 'border-amber-400'
+                      : 'border-slate-800'
+                } ${isBurrowing ? 'opacity-40' : ''}`}
+              >
+                {renderSkillIcon('ult', myPack.u.n, isBurrowing || (!isOvActive && meHud.ult < 100))}
+                <div>
+                  <div className="text-[10px] text-slate-400 font-mono-num">R</div>
+                  <div
+                    className={`font-bold leading-tight ${
+                      isOvActive
+                        ? 'text-yellow-200'
+                        : !isBurrowing && meHud.ult >= 100
+                          ? 'text-amber-400'
                           : 'text-slate-500'
-                  }`}
-                >
-                  {isBurrowing
-                    ? '潜伏中不可'
-                    : isSwingActive
-                      ? `加速 (${(meHud.swing / 60).toFixed(1)}s)`
-                      : meHud.cdS2 <= 0
-                        ? myPack.s2.n
-                        : `${(meHud.cdS2 / 60).toFixed(1)}s`}
+                    }`}
+                  >
+                    {isBurrowing
+                      ? '潜伏中不可'
+                      : isOvActive
+                        ? `OV (${(meHud.ovT / 60).toFixed(1)}s)`
+                        : meHud.ult >= 100
+                          ? myPack.u.n
+                          : `${Math.floor(meHud.ult)}%`}
+                  </div>
                 </div>
               </div>
             </div>
-            <div className={`bg-[#0B0F17]/85 border border-slate-800 rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[92px] ${isBurrowing ? 'opacity-40' : ''}`}>
-              {renderSkillIcon('dodge', '回避', isBurrowing || meHud.cdDodge > 0)}
-              <div>
-                <div className="text-[10px] text-slate-400 font-mono-num">SPACE</div>
-                <div className={`font-bold leading-tight ${!isBurrowing && meHud.cdDodge <= 0 ? 'text-slate-200' : 'text-slate-500'}`}>
-                  {isBurrowing ? '潜伏中不可' : meHud.cdDodge <= 0 ? '回避' : `${(meHud.cdDodge / 60).toFixed(1)}s`}
+            {isVolt && (
+              <div className="w-full max-w-[320px] rounded-md border border-yellow-500/50 bg-[#0B0F17]/90 px-2.5 py-1">
+                <div className="flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-yellow-300">
+                    {isOvActive ? 'OVERVOLTAGE — 電気無限' : '電気ゲージ (Discharge)'}
+                  </span>
+                  <span className="font-mono-num text-yellow-100">
+                    {isOvActive ? '∞' : `${Math.round(elecPct)}%`}
+                  </span>
+                </div>
+                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      isOvActive
+                        ? 'bg-yellow-200'
+                        : isDcActive
+                          ? 'bg-yellow-300'
+                          : 'bg-yellow-500'
+                    }`}
+                    style={{ width: `${elecPct}%` }}
+                  />
                 </div>
               </div>
-            </div>
-            <div
-              className={`bg-[#0B0F17]/90 border rounded-lg px-2.5 py-2 text-xs flex items-center gap-2 min-w-[100px] ${
-                !isBurrowing && meHud.ult >= 100 ? 'border-amber-400' : 'border-slate-800'
-              } ${isBurrowing ? 'opacity-40' : ''}`}
-            >
-              {renderSkillIcon('ult', myPack.u.n, isBurrowing || meHud.ult < 100)}
-              <div>
-                <div className="text-[10px] text-slate-400 font-mono-num">R</div>
-                <div className={`font-bold leading-tight ${!isBurrowing && meHud.ult >= 100 ? 'text-amber-400' : 'text-slate-500'}`}>
-                  {isBurrowing ? '潜伏中不可' : meHud.ult >= 100 ? myPack.u.n : `${Math.floor(meHud.ult)}%`}
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         );
       })()}

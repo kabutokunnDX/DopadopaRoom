@@ -58,24 +58,49 @@ export const FighterArt: React.FC<FighterArtProps> = ({ packId, size = 64 }) => 
     );
   }
 
+  if (packId === 4) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#05070B" stroke="#475569" strokeWidth="2" />
+        <ellipse
+          cx="40"
+          cy="40"
+          rx="32"
+          ry="11"
+          transform="rotate(-24 40 40)"
+          stroke="#A78BFA"
+          strokeWidth="2.4"
+        />
+        <circle cx="40" cy="40" r="19" fill="#090D14" stroke="#E2E8F0" strokeWidth="2.4" />
+        <circle cx="40" cy="40" r="12" fill="#020408" stroke="#FBBF24" strokeWidth="1.5" />
+        <circle cx="44" cy="39" r="4" fill="#C4B5FD" />
+        <circle cx="17" cy="24" r="5" fill="#1E1B4B" stroke="#38BDF8" strokeWidth="1.8" />
+        <circle cx="64" cy="54" r="5" fill="#1E1B4B" stroke="#FBBF24" strokeWidth="1.8" />
+        <circle cx="58" cy="19" r="4.5" fill="#1E1B4B" stroke="#A78BFA" strokeWidth="1.8" />
+      </svg>
+    );
+  }
+
   return (
     <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
-      <circle cx="40" cy="40" r="36" fill="#05070B" stroke="#475569" strokeWidth="2" />
-      <ellipse
-        cx="40"
-        cy="40"
-        rx="32"
-        ry="11"
-        transform="rotate(-24 40 40)"
-        stroke="#A78BFA"
-        strokeWidth="2.4"
+      <circle cx="40" cy="40" r="36" fill="#231D04" stroke="#EAB308" strokeWidth="2" />
+      <path
+        d="M15 24 L25 32 L18 39 M65 56 L55 48 L62 41"
+        stroke="#FDE047"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <circle cx="40" cy="40" r="19" fill="#090D14" stroke="#E2E8F0" strokeWidth="2.4" />
-      <circle cx="40" cy="40" r="12" fill="#020408" stroke="#FBBF24" strokeWidth="1.5" />
-      <circle cx="44" cy="39" r="4" fill="#C4B5FD" />
-      <circle cx="17" cy="24" r="5" fill="#1E1B4B" stroke="#38BDF8" strokeWidth="1.8" />
-      <circle cx="64" cy="54" r="5" fill="#1E1B4B" stroke="#FBBF24" strokeWidth="1.8" />
-      <circle cx="58" cy="19" r="4.5" fill="#1E1B4B" stroke="#A78BFA" strokeWidth="1.8" />
+      <circle cx="40" cy="40" r="20" fill="#EAB308" stroke="#FEF9C3" strokeWidth="2.5" />
+      <path
+        d="M44 23 L31 42 H41 L35 57 L50 37 H40 Z"
+        fill="#FEF9C3"
+        stroke="#854D0E"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="56" cy="22" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
+      <circle cx="56" cy="58" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
     </svg>
   );
 };

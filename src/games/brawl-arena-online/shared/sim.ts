@@ -284,6 +284,19 @@ export const PACKS: readonly CharacterPack[] = [
     s2: { n: 'スイングバイ', cd: 200, d: '重力加速により一定時間移動速度が大きく上昇する' },
     u: { n: 'ブラックホール', d: '指定した地点にブラックホールを設置。敵を吸い寄せ中心の黒い縁でダメージを与える' },
   },
+  {
+    id: 5,
+    n: '雷撃術士',
+    title: 'ボルト',
+    role: '機動・電撃型',
+    c: '#eab308',
+    accent: '#fde047',
+    sp: 2.65,
+    passive: '高圧放電：ElectricChainは壁を貫通し、2vs2では近くの別敵へ連鎖する',
+    s1: { n: 'ElectricChain', cd: 135, d: '前方に壁貫通のジグザグ電撃を放つ。命中時にダメージ＋移動速度低下（2vs2では近くの敵へ連鎖）' },
+    s2: { n: 'Discharge', cd: 0, d: 'CTなし。長押しで電気ゲージを消費して高速移動（時間経過・2vs2キルで回復）' },
+    u: { n: 'OverVoltage', d: '一定時間S1/S2が強化され電気ゲージが無限になる。ElectricChainの範囲も大幅拡大' },
+  },
 ];
 
 export interface PlayerInput {
@@ -342,6 +355,11 @@ export interface PlayerState {
   satFireCd: number;
   satA: number;
   satHit?: number[];
+  slow?: number;
+  slowMul?: number;
+  elec?: number;
+  dcOn?: number;
+  ovT?: number;
   atkT: number;
   atkSide: number;
   dmgDealt: number;
@@ -439,6 +457,18 @@ export type SimEvent =
   | { t: 'sat'; x: number; y: number; i: number; mode: 'summon' | 'launch' }
   | { t: 'swing'; x: number; y: number; i: number }
   | { t: 'bh'; x: number; y: number; i: number; r: number }
+  | {
+      t: 'chain';
+      x: number;
+      y: number;
+      x2: number;
+      y2: number;
+      w: number;
+      ov?: number;
+      i: number;
+      chains?: Array<[number, number, number, number]>;
+    }
+  | { t: 'ov'; x: number; y: number; i: number }
   | { t: 'ult'; x: number; y: number; i: number; k: number }
   | { t: 'item'; x: number; y: number; kind: ItemType }
   | { t: 'roundEnd'; w: number }
@@ -517,7 +547,8 @@ export function getPackParams(B: ArenaBalanceConfig, pkId: number): {
   if (pkId === 1) return { sp: B.pack1.sp, s1Cd: B.pack1.s1Cd, s2Cd: B.pack1.s2Cd };
   if (pkId === 2) return { sp: B.pack2.sp, s1Cd: B.pack2.s1Cd, s2Cd: B.pack2.s2Cd };
   if (pkId === 3) return { sp: B.pack3.sp, s1Cd: B.pack3.s1Cd, s2Cd: B.pack3.s2Cd };
-  return { sp: B.pack4.sp, s1Cd: B.pack4.s1Cd, s2Cd: B.pack4.s2Cd };
+  if (pkId === 4) return { sp: B.pack4.sp, s1Cd: B.pack4.s1Cd, s2Cd: B.pack4.s2Cd };
+  return { sp: B.pack5.sp, s1Cd: B.pack5.s1Cd, s2Cd: B.pack5.s2Cd };
 }
 
 export function blankInput(): PlayerInput {
@@ -561,6 +592,11 @@ export function mkPlayer(x: number, maxHp: number = CFG.HP, y: number = CFG.H / 
     satFireCd: 0,
     satA: 0,
     satHit: [0, 0, 0, 0],
+    slow: 0,
+    slowMul: 1,
+    elec: 100,
+    dcOn: 0,
+    ovT: 0,
     atkT: 0,
     atkSide: 0,
     dmgDealt: 0,
@@ -728,6 +764,7 @@ function hurt(
 ): void {
   const p = S.players[i];
   if (!p || p.inv > 0 || p.hp <= 0) return;
+  const wasAlive = p.hp > 0;
   const actual = Math.min(p.hp, dmg);
   p.hp = Math.max(0, p.hp - dmg);
   p.kx += kx;
@@ -735,10 +772,20 @@ function hurt(
   if (!ns) p.stun = Math.max(p.stun, 6);
   const ultMul = S.rules?.ultChargeMul ?? 1;
   p.ult = Math.min(100, p.ult + CFG.GAIN.hurt * ultMul);
-  const o = attackerIdx >= 0 ? S.players[attackerIdx] : S.players[1 - i];
+  const resolvedAttacker = attackerIdx >= 0 ? attackerIdx : 1 - i;
+  const o = S.players[resolvedAttacker];
   if (o) {
     o.ult = Math.min(100, o.ult + CFG.GAIN.hit * ultMul);
     o.dmgDealt += actual;
+    if (
+      wasAlive &&
+      p.hp <= 0 &&
+      getTeamSize(S) === 2 &&
+      S.packs[resolvedAttacker] === 5
+    ) {
+      const killGain = (S.balance ?? DEFAULT_ARENA_BALANCE).pack5.s2KillGain;
+      o.elec = Math.min(100, (o.elec ?? 100) + killGain);
+    }
   }
   S.ev.push({ t: 'hit', x: p.x, y: p.y, d: dmg, i });
 }
@@ -1048,6 +1095,96 @@ function cast(
       crateDmg: B.pack4.ultCrateDmg,
     });
     S.ev.push({ t: 'bh', x: bx, y: by, i, r: B.pack4.ultCoreRadius });
+  } else if (key === 16) {
+    const isOv = (p.ovT ?? 0) > 0;
+    const range = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+    const width = B.pack5.s1Width * (isOv ? B.pack5.ultS1WidthMul : 1);
+    const halfW = width / 2;
+    const dmg = B.pack5.s1Dmg * (isOv ? B.pack5.ultS1DmgMul : 1) * mul(p);
+    const chainDmg = B.pack5.s1ChainDmg * (isOv ? B.pack5.ultS1DmgMul : 1) * mul(p);
+    const chainRange = B.pack5.s1ChainRange * (isOv ? B.pack5.ultS1RangeMul : 1);
+    const slowTicks = B.pack5.s1SlowTicks;
+    const slowMul = B.pack5.s1SlowMul;
+    const x2 = Math.max(8, Math.min(CFG.W - 8, p.x + ax * range));
+    const y2 = Math.max(8, Math.min(CFG.H - 8, p.y + ay * range));
+
+    const hitSet = new Set<number>();
+    const chains: Array<[number, number, number, number]> = [];
+    const primaryHits: number[] = [];
+
+    for (let j = 0; j < S.players.length; j++) {
+      if (!isEnemyIndex(i, j, ts)) continue;
+      const o = S.players[j];
+      if (!o || o.hp <= 0 || o.burrow > 0) continue;
+      const dx = o.x - p.x;
+      const dy = o.y - p.y;
+      const al = dx * ax + dy * ay;
+      const pe = Math.abs(dx * ay - dy * ax);
+      if (al >= -CFG.R * 0.5 && al <= range + CFG.R && pe <= halfW + CFG.R) {
+        if (o.inv > 0) continue;
+        hurt(S, j, dmg, ax * 5, ay * 5, true, i);
+        if (slowTicks > 0) {
+          o.slow = Math.max(o.slow ?? 0, slowTicks);
+          o.slowMul = Math.min(o.slowMul && (o.slow ?? 0) > 0 ? o.slowMul : 1, slowMul);
+        }
+        hitSet.add(j);
+        primaryHits.push(j);
+      }
+    }
+
+    if (ts === 2 && primaryHits.length > 0 && chainDmg > 0) {
+      for (const srcIdx of primaryHits) {
+        const src = S.players[srcIdx];
+        if (!src) continue;
+        for (let j = 0; j < S.players.length; j++) {
+          if (!isEnemyIndex(i, j, ts) || hitSet.has(j)) continue;
+          const o = S.players[j];
+          if (!o || o.hp <= 0 || o.burrow > 0 || o.inv > 0) continue;
+          const cd = Math.hypot(o.x - src.x, o.y - src.y);
+          if (cd <= chainRange) {
+            const cx = cd > 0 ? (o.x - src.x) / cd : ax;
+            const cy = cd > 0 ? (o.y - src.y) / cd : ay;
+            hurt(S, j, chainDmg, cx * 4, cy * 4, true, i);
+            if (slowTicks > 0) {
+              o.slow = Math.max(o.slow ?? 0, slowTicks);
+              o.slowMul = Math.min(o.slowMul && (o.slow ?? 0) > 0 ? o.slowMul : 1, slowMul);
+            }
+            hitSet.add(j);
+            chains.push([src.x, src.y, o.x, o.y]);
+          }
+        }
+      }
+    }
+
+    if (B.pack5.s1CrateDmg > 0) {
+      for (const c of S.crates) {
+        const dx = c.x - p.x;
+        const dy = c.y - p.y;
+        const al = dx * ax + dy * ay;
+        const pe = Math.abs(dx * ay - dy * ax);
+        if (al >= 0 && al <= range + 14 && pe <= halfW + 14) {
+          damageCrate(S, c, B.pack5.s1CrateDmg, i);
+        }
+      }
+    }
+
+    S.ev.push({
+      t: 'chain',
+      x: p.x + ax * 14,
+      y: p.y + ay * 14,
+      x2,
+      y2,
+      w: width,
+      ov: isOv ? 1 : 0,
+      i,
+      ...(chains.length > 0 ? { chains } : {}),
+    });
+  } else if (key === 17) {
+    // Discharge is handled continuously while I.s2 is held (no cooldown).
+  } else if (key === 18) {
+    p.ovT = B.pack5.ultDur;
+    p.elec = 100;
+    S.ev.push({ t: 'ov', x: p.x, y: p.y, i });
   }
 }
 
@@ -1060,7 +1197,7 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
   if (p.ultK === 3) {
     p.inv = Math.max(p.inv, 2);
     move(S, p, mx * B.pack3.sp * CFG.SPDMUL * B.pack3.ultSpdMul, my * B.pack3.sp * CFG.SPDMUL * B.pack3.ultSpdMul);
-    if (t % Math.max(1, B.pack3.ultInterval) === 0) {
+    if (t % Math.max(1, Math.round(B.pack3.ultInterval)) === 0) {
       const hitR = B.pack3.ultRadius + CFG.R;
       for (let j = 0; j < S.players.length; j++) {
         if (!isEnemyIndex(i, j, ts)) continue;
@@ -1099,7 +1236,7 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
     if (B.pack0.ultSpdMul > 0) {
       move(S, p, mx * B.pack0.sp * CFG.SPDMUL * B.pack0.ultSpdMul, my * B.pack0.sp * CFG.SPDMUL * B.pack0.ultSpdMul);
     }
-    if (t % Math.max(1, B.pack0.ultInterval) === 0) {
+    if (t % Math.max(1, Math.round(B.pack0.ultInterval)) === 0) {
       p.atkT = 8;
       p.atkSide = 1 - p.atkSide;
       const range = B.pack0.ultRange;
@@ -1136,7 +1273,7 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
     if (B.pack1.ultSpdMul > 0) {
       move(S, p, mx * B.pack1.sp * CFG.SPDMUL * B.pack1.ultSpdMul, my * B.pack1.sp * CFG.SPDMUL * B.pack1.ultSpdMul);
     }
-    if (t % Math.max(1, B.pack1.ultInterval) === 0) {
+    if (t % Math.max(1, Math.round(B.pack1.ultInterval)) === 0) {
       const beamRange = B.pack1.ultRange;
     const beamHalfW = B.pack1.ultWidth / 2;
     for (let j = 0; j < S.players.length; j++) {
@@ -1225,6 +1362,14 @@ export function predictLocalPlayerStep(
   if (p.inv > 0) p.inv--;
   if (p.dark > 0) p.dark--;
   if (p.swing > 0) p.swing--;
+  if ((p.slow ?? 0) > 0) {
+    p.slow = (p.slow ?? 0) - 1;
+    if ((p.slow ?? 0) <= 0) p.slowMul = 1;
+  }
+  if ((p.ovT ?? 0) > 0) {
+    p.ovT = (p.ovT ?? 0) - 1;
+    p.elec = 100;
+  }
   if (p.satC > 0) {
     p.satA += B.pack4.s1OrbitSpd;
     if (p.satFireCd > 0) p.satFireCd--;
@@ -1295,7 +1440,7 @@ export function predictLocalPlayerStep(
       if (B.pack0.ultSpdMul > 0) {
         move(S, p, mx * B.pack0.sp * C.SPDMUL * B.pack0.ultSpdMul, my * B.pack0.sp * C.SPDMUL * B.pack0.ultSpdMul);
       }
-      if (p.ultT % Math.max(1, B.pack0.ultInterval) === 0) {
+      if (p.ultT % Math.max(1, Math.round(B.pack0.ultInterval)) === 0) {
         p.atkT = 8;
         p.atkSide = 1 - p.atkSide;
       }
@@ -1338,7 +1483,18 @@ export function predictLocalPlayerStep(
     return;
   }
 
-  const moveSpd = sp * C.SPDMUL * (p.swing > 0 ? B.pack4.s2SpdMul : 1);
+  const dcActivePreview =
+    pkId === 5 && I.s2 > 0 && ((p.ovT ?? 0) > 0 || (p.elec ?? 100) > 0);
+  p.dcOn = dcActivePreview ? 1 : 0;
+  const spdMulSelfPreview =
+    (p.swing > 0 ? B.pack4.s2SpdMul : 1) *
+    (dcActivePreview
+      ? (p.ovT ?? 0) > 0
+        ? B.pack5.ultS2SpdMul
+        : B.pack5.s2SpdMul
+      : 1) *
+    ((p.slow ?? 0) > 0 ? (p.slowMul ?? 1) : 1);
+  const moveSpd = sp * C.SPDMUL * spdMulSelfPreview;
   move(S, p, mx * moveSpd, my * moveSpd);
 
   if (I.dodge && p.cd.dodge <= 0) {
@@ -1393,7 +1549,7 @@ export function predictLocalPlayerStep(
     }
   }
 
-  if (I.s2 && p.cd.s2 <= 0) {
+  if (I.s2 && pkId !== 5 && p.cd.s2 <= 0) {
     p.cd.s2 = s2Cd;
     if (pkId === 4) {
       p.swing = B.pack4.s2Dur;
@@ -1418,6 +1574,9 @@ export function predictLocalPlayerStep(
       p.inv = Math.max(p.inv, B.pack3.ultDur);
       p.ux = ax;
       p.uy = ay;
+    } else if (pkId === 5) {
+      p.ovT = B.pack5.ultDur;
+      p.elec = 100;
     }
   }
 }
@@ -1447,6 +1606,14 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
     if (p.inv > 0) p.inv--;
     if (p.dark > 0) p.dark--;
     if (p.swing > 0) p.swing--;
+    if ((p.slow ?? 0) > 0) {
+      p.slow = (p.slow ?? 0) - 1;
+      if ((p.slow ?? 0) <= 0) p.slowMul = 1;
+    }
+    if ((p.ovT ?? 0) > 0) {
+      p.ovT = (p.ovT ?? 0) - 1;
+      p.elec = 100;
+    }
     if (p.satC > 0) {
       p.satA += B.pack4.s1OrbitSpd;
       if (p.satFireCd > 0) p.satFireCd--;
@@ -1465,7 +1632,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       if (p.satC > 0) {
         const orbR = B.pack4.s1OrbitRadius;
         const hitDist = C.R + B.pack4.s1ShotRadius;
-        const crateTick = B.pack4.s1CrateDmg > 0 && S.tick % Math.max(1, B.pack4.s1OrbitHitCd) === 0;
+        const crateTick = B.pack4.s1CrateDmg > 0 && S.tick % Math.max(1, Math.round(B.pack4.s1OrbitHitCd)) === 0;
         for (let k = 0; k < p.satC; k++) {
           const sa = p.satA + (k * Math.PI * 2) / 3;
           const sx = p.x + Math.cos(sa) * orbR;
@@ -1513,10 +1680,17 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
     if (p.dot > 0) {
       p.dot--;
       if (p.dot % 20 === 0) {
+        const wasAliveDot = p.hp > 0;
         const dealt = Math.min(p.hp, 1);
         p.hp = Math.max(0, p.hp - 1);
-        const owner = p.dotBy !== undefined && p.dotBy >= 0 ? P[p.dotBy] : undefined;
-        if (owner) owner.dmgDealt += dealt;
+        const ownerIdx = p.dotBy !== undefined && p.dotBy >= 0 ? p.dotBy : -1;
+        const owner = ownerIdx >= 0 ? P[ownerIdx] : undefined;
+        if (owner) {
+          owner.dmgDealt += dealt;
+          if (wasAliveDot && p.hp <= 0 && ts === 2 && S.packs[ownerIdx] === 5) {
+            owner.elec = Math.min(100, (owner.elec ?? 100) + B.pack5.s2KillGain);
+          }
+        }
       }
     }
     p.ult = Math.min(100, p.ult + C.GAIN.tick * R.ultChargeMul);
@@ -1614,7 +1788,28 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       return;
     }
 
-    const moveSpd = sp * C.SPDMUL * (p.swing > 0 ? B.pack4.s2SpdMul : 1);
+    const isOv = (p.ovT ?? 0) > 0;
+    const curElec = p.elec ?? 100;
+    let dcActive = false;
+    if (pkId === 5) {
+      if (I.s2 && (isOv || curElec > 0)) {
+        dcActive = true;
+        if (!isOv) {
+          p.elec = Math.max(0, curElec - B.pack5.s2Drain);
+        } else {
+          p.elec = 100;
+        }
+      } else {
+        p.elec = Math.min(100, (isOv ? 100 : curElec) + B.pack5.s2Regen);
+      }
+    }
+    p.dcOn = dcActive ? 1 : 0;
+
+    const spdMulSelf =
+      (p.swing > 0 ? B.pack4.s2SpdMul : 1) *
+      (dcActive ? (isOv ? B.pack5.ultS2SpdMul : B.pack5.s2SpdMul) : 1) *
+      ((p.slow ?? 0) > 0 ? (p.slowMul ?? 1) : 1);
+    const moveSpd = sp * C.SPDMUL * spdMulSelf;
     move(S, p, mx * moveSpd, my * moveSpd);
 
     if (I.dodge && p.cd.dodge <= 0) {
@@ -1700,7 +1895,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         cast(S, i, pkId, 1, ax, ay, I.ap ?? 0.75);
       }
     }
-    if (I.s2 && p.cd.s2 <= 0) {
+    if (I.s2 && pkId !== 5 && p.cd.s2 <= 0) {
       p.cd.s2 = s2Cd;
       cast(S, i, pkId, 2, ax, ay, I.ap ?? 0.75);
     }
@@ -2226,6 +2421,8 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     want = isLowHp && me.ultT <= 0 ? 140 : 42;
   } else if (pk === 4) {
     want = isLowHp ? 175 : me.satC > 0 ? Math.max(46, B.pack4.s1OrbitRadius + 8) : 135;
+  } else if (pk === 5) {
+    want = isLowHp ? 235 : (me.ovT ?? 0) > 0 ? 170 : 195;
   } else {
     want = isLowHp ? 145 : 46;
   }
@@ -2484,6 +2681,17 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     ) {
       I.s1 = 1;
     } else if (me.cd.s2 <= 0 && (d > 140 || isLowHp)) {
+      I.s2 = 1;
+    }
+  } else if (pk === 5) {
+    const isOv = (me.ovT ?? 0) > 0;
+    const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+    if (me.ult >= 100 && d <= ecRange + 90) {
+      I.ult = 1;
+    } else if (me.cd.s1 <= 0 && d <= ecRange * 0.96) {
+      I.s1 = 1;
+    }
+    if (isOv || ((me.elec ?? 100) > 25 && (isLowHp || d > ecRange * 0.8 || d < 105))) {
       I.s2 = 1;
     }
   }

@@ -186,6 +186,33 @@ const SECTION_META: Array<{
       { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
     ],
   },
+  {
+    id: 'pack5',
+    title: 'ボルト（雷撃術士）',
+    subtitle: '黄色ベース・ElectricChain(壁貫通/連鎖)・Discharge(電気ゲージ)・OverVoltage',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 EC クールダウン', unit: 'F' },
+      { key: 's1Dmg', label: 'S1 EC ダメージ' },
+      { key: 's1Range', label: 'S1 EC 射程', unit: 'px' },
+      { key: 's1Width', label: 'S1 EC 判定幅', unit: 'px' },
+      { key: 's1SlowTicks', label: 'S1 EC 減速時間', unit: 'F' },
+      { key: 's1SlowMul', label: 'S1 EC 減速倍率' },
+      { key: 's1ChainRange', label: 'S1 EC 連鎖距離(2v2)', unit: 'px' },
+      { key: 's1ChainDmg', label: 'S1 EC 連鎖ダメージ' },
+      { key: 's1CrateDmg', label: 'S1 EC 木箱ダメージ' },
+      { key: 's2Cd', label: 'S2 DC クールダウン', unit: 'F' },
+      { key: 's2SpdMul', label: 'S2 DC 移動速度倍率' },
+      { key: 's2Drain', label: 'S2 DC 毎F消費量' },
+      { key: 's2Regen', label: 'S2 DC 毎F回復量' },
+      { key: 's2KillGain', label: 'S2 DC キル回復量(2v2)' },
+      { key: 'ultDur', label: 'ULT OV 持続時間', unit: 'F' },
+      { key: 'ultS1RangeMul', label: 'ULT S1 射程倍率' },
+      { key: 'ultS1WidthMul', label: 'ULT S1 範囲幅倍率' },
+      { key: 'ultS1DmgMul', label: 'ULT S1 ダメージ倍率' },
+      { key: 'ultS2SpdMul', label: 'ULT S2 移動速度倍率' },
+    ],
+  },
 ];
 
 function formatTime(ms: number): string {
@@ -196,6 +223,26 @@ function formatTime(ms: number): string {
   ).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(
     d.getMinutes()
   ).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function buildRawTexts(config: ArenaBalanceConfig): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const sec of SECTION_META) {
+    const values = config[sec.id] as unknown as Record<string, number>;
+    for (const f of sec.fields) {
+      out[`${sec.id}.${f.key}`] = String(values[f.key] ?? 0);
+    }
+  }
+  return out;
+}
+
+function parseRawNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+    return null;
+  }
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
 }
 
 export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
@@ -211,6 +258,33 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
   onReloadFromDb,
 }) => {
   const [activeSection, setActiveSection] = useState<SectionKey>('common');
+  const [rawTexts, setRawTexts] = useState<Record<string, string>>(() =>
+    buildRawTexts(draft)
+  );
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    setRawTexts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const sec of SECTION_META) {
+        const values = draft[sec.id] as unknown as Record<string, number>;
+        for (const f of sec.fields) {
+          const id = `${sec.id}.${f.key}`;
+          if (id === focusedKey) continue;
+          const draftNum = values[f.key] ?? 0;
+          const prevStr = prev[id];
+          const prevParsed = prevStr !== undefined ? parseRawNumber(prevStr) : null;
+          if (prevParsed === null || prevParsed !== draftNum) {
+            next[id] = String(draftNum);
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [draft, focusedKey]);
 
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(savedConfig),
@@ -224,21 +298,66 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
   const sectionSaved = savedConfig[activeSection] as unknown as Record<string, number>;
 
   const handleFieldChange = (fieldKey: string, rawVal: string) => {
-    const parsed = Number(rawVal);
-    if (!Number.isFinite(parsed)) return;
-    const range = sectionLimits[fieldKey];
-    const clamped = range
-      ? Math.max(range.min, Math.min(range.max, parsed))
-      : parsed;
-    const normalized = range?.integer ? Math.round(clamped) : Math.round(clamped * 100) / 100;
+    const id = `${activeSection}.${fieldKey}`;
+    setValidationError(null);
+    setRawTexts((prev) => ({ ...prev, [id]: rawVal }));
+
+    const parsed = parseRawNumber(rawVal);
+    if (parsed === null) return;
 
     onChange({
       ...draft,
       [activeSection]: {
         ...draft[activeSection],
-        [fieldKey]: normalized,
+        [fieldKey]: parsed,
       },
     });
+  };
+
+  const handleFieldBlur = (fieldKey: string) => {
+    const id = `${activeSection}.${fieldKey}`;
+    setFocusedKey((cur) => (cur === id ? null : cur));
+    const currentRaw = rawTexts[id] ?? '';
+    const parsed = parseRawNumber(currentRaw);
+    if (parsed === null) {
+      const fallbackVal = sectionDraft[fieldKey] ?? 0;
+      setRawTexts((prev) => ({ ...prev, [id]: String(fallbackVal) }));
+    }
+  };
+
+  const handleSaveClick = () => {
+    const issues: string[] = [];
+    for (const sec of SECTION_META) {
+      const limits = ARENA_BALANCE_LIMITS[sec.id] as Record<string, BalanceRange>;
+      const values = draft[sec.id] as unknown as Record<string, number>;
+      for (const f of sec.fields) {
+        const id = `${sec.id}.${f.key}`;
+        const raw = rawTexts[id];
+        const parsed = raw !== undefined ? parseRawNumber(raw) : values[f.key];
+        const range = limits[f.key];
+        if (parsed === null || !Number.isFinite(parsed)) {
+          issues.push(`${sec.title}「${f.label}」（数値不正）`);
+        } else if (range && (parsed < range.min || parsed > range.max)) {
+          issues.push(`${sec.title}「${f.label}」（${range.min}–${range.max}）`);
+        }
+      }
+    }
+    if (draft.pack1.s2MaxDist < draft.pack1.s2MinDist + 20) {
+      issues.push('サイファー「S2 最大投擲距離」（最短投擲距離 + 20 以上）');
+    }
+    if (draft.pack4.ultMaxDist < draft.pack4.ultMinDist + 20) {
+      issues.push('エクリプス「ULT 最大設置距離」（最短設置距離 + 20 以上）');
+    }
+
+    if (issues.length > 0) {
+      const preview = issues.slice(0, 4).join('、');
+      const more = issues.length > 4 ? ` ほか${issues.length - 4}件` : '';
+      setValidationError(`範囲外または不正な数値があるため保存できません: ${preview}${more}`);
+      return;
+    }
+
+    setValidationError(null);
+    onSave();
   };
 
   return (
@@ -269,7 +388,10 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
           <button
             type="button"
             disabled={busy}
-            onClick={onReloadFromDb}
+            onClick={() => {
+              setValidationError(null);
+              onReloadFromDb();
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -278,7 +400,10 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
           <button
             type="button"
             disabled={busy}
-            onClick={onResetDefaults}
+            onClick={() => {
+              setValidationError(null);
+              onResetDefaults();
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-amber-500/60 hover:text-amber-200 disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -287,7 +412,7 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
           <button
             type="button"
             disabled={busy}
-            onClick={onSave}
+            onClick={handleSaveClick}
             className="inline-flex cursor-pointer items-center gap-1.5 border border-amber-500 bg-amber-500/20 px-4 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
@@ -295,6 +420,12 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
           </button>
         </div>
       </div>
+
+      {validationError && (
+        <div className="border border-rose-700/70 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
+          {validationError}
+        </div>
+      )}
 
       {notice && (
         <div className="border border-emerald-700/60 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
@@ -332,21 +463,29 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {currentMeta.fields.map((field) => {
+            const id = `${activeSection}.${field.key}`;
             const range = sectionLimits[field.key];
             const val = sectionDraft[field.key] ?? 0;
+            const rawText = rawTexts[id] ?? String(val);
+            const parsedNum = parseRawNumber(rawText);
+            const displayNum = parsedNum ?? val;
+            const isInvalidNum = rawText.trim() !== '' && parsedNum === null;
+            const isOutOfRange =
+              parsedNum !== null &&
+              range !== undefined &&
+              (parsedNum < range.min || parsedNum > range.max);
             const defVal = sectionDefaults[field.key] ?? 0;
             const savedVal = sectionSaved[field.key] ?? 0;
-            const modifiedFromSaved = Math.abs(val - savedVal) > 0.001;
-            const modifiedFromDefault = Math.abs(val - defVal) > 0.001;
+            const modifiedFromSaved = Math.abs(val - savedVal) > 1e-9;
+            const modifiedFromDefault = Math.abs(val - defVal) > 1e-9;
+            const borderClass =
+              isInvalidNum || isOutOfRange
+                ? 'border-rose-500/70 bg-rose-950/20'
+                : modifiedFromSaved
+                ? 'border-amber-500/60 bg-amber-950/20'
+                : 'border-zinc-800 bg-black/40';
             return (
-              <div
-                key={field.key}
-                className={`border p-3 ${
-                  modifiedFromSaved
-                    ? 'border-amber-500/60 bg-amber-950/20'
-                    : 'border-zinc-800 bg-black/40'
-                }`}
-              >
+              <div key={field.key} className={`border p-3 ${borderClass}`}>
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-zinc-200">
                     {field.label}
@@ -356,25 +495,50 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
                       </span>
                     ) : null}
                   </label>
-                  <span className="font-mono text-[10px] text-zinc-500">
+                  <span
+                    className={`font-mono text-[10px] ${
+                      isOutOfRange ? 'text-rose-300' : 'text-zinc-500'
+                    }`}
+                  >
                     {range ? `${range.min}–${range.max}` : ''}
                   </span>
                 </div>
                 <div className="mt-2 flex items-center gap-2">
                   <input
-                    type="number"
-                    min={range?.min}
-                    max={range?.max}
-                    step={range?.step ?? 1}
-                    value={val}
+                    type="text"
+                    inputMode="decimal"
+                    value={rawText}
+                    onFocus={() => setFocusedKey(id)}
+                    onBlur={() => handleFieldBlur(field.key)}
                     onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                    className="w-full border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-sm text-white outline-none focus:border-amber-500"
+                    className={`w-full border bg-zinc-950 px-2.5 py-1.5 font-mono text-sm text-white outline-none ${
+                      isInvalidNum || isOutOfRange
+                        ? 'border-rose-500 focus:border-rose-400'
+                        : 'border-zinc-700 focus:border-amber-500'
+                    }`}
                   />
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-500">
-                  <span>初期値: {defVal}</span>
-                  {modifiedFromDefault && (
-                    <span className="text-cyan-400">調整済</span>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+                  <div className="flex items-center gap-1.5">
+                    <span>初期値: {defVal}</span>
+                    {modifiedFromDefault && (
+                      <span className="text-cyan-400">調整済</span>
+                    )}
+                    {isInvalidNum && (
+                      <span className="text-rose-300">数値を入力</span>
+                    )}
+                    {isOutOfRange && range && (
+                      <span className="text-rose-300">
+                        {range.min}〜{range.max}
+                      </span>
+                    )}
+                  </div>
+                  {field.unit === 'F' && (
+                    <span className="font-mono text-zinc-400">
+                      {parsedNum !== null
+                        ? `= ${(displayNum / 60).toFixed(2)}秒`
+                        : '—'}
+                    </span>
                   )}
                 </div>
               </div>

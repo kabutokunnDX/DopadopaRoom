@@ -36,6 +36,7 @@ import {
   Crosshair,
   Download,
   Flag,
+  FlaskConical,
   Gamepad2,
   Lock,
   LogIn,
@@ -85,6 +86,7 @@ import {
   type ArenaBalanceConfig,
 } from '../games/brawl-arena-online/shared/balance';
 import { ArenaBalanceTab } from './ArenaBalanceTab';
+import { ArenaDevSimTab } from './ArenaDevSimTab';
 import { ArenaServerStatusTab } from './ArenaServerStatusTab';
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'danieru.hakka@gmail.com';
@@ -312,7 +314,7 @@ export default function AdminApp() {
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
 
-  const [tab, setTab] = useState<'access' | 'clears' | 'ips' | 'arena' | 'server'>('access');
+  const [tab, setTab] = useState<'access' | 'clears' | 'ips' | 'arena' | 'devsim' | 'server'>('access');
   const [ipSubTab, setIpSubTab] = useState<'ips' | 'devices'>('ips');
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -2190,6 +2192,18 @@ export default function AdminApp() {
             </button>
             <button
               type="button"
+              onClick={() => setTab('devsim')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 border px-4 py-1.5 text-xs font-semibold transition ${
+                tab === 'devsim'
+                  ? 'border-cyan-500 bg-cyan-500/15 text-cyan-200'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <FlaskConical className="h-3.5 w-3.5 text-cyan-400" />
+              アリーナAI検証 (Dev)
+            </button>
+            <button
+              type="button"
               onClick={() => setTab('server')}
               className={`inline-flex cursor-pointer items-center gap-1.5 border px-4 py-1.5 text-xs font-semibold transition ${
                 tab === 'server'
@@ -3165,6 +3179,11 @@ export default function AdminApp() {
             onSave={() => void handleSaveArenaBalance()}
             onResetDefaults={handleResetArenaDefaults}
             onReloadFromDb={() => void handleReloadArenaFromDb()}
+          />
+        ) : tab === 'devsim' ? (
+          <ArenaDevSimTab
+            savedConfig={arenaSaved}
+            draftConfig={arenaDraft}
           />
         ) : tab === 'server' ? (
           <ArenaServerStatusTab />

@@ -126,6 +126,29 @@ export interface ArenaPack4Balance {
   ultCrateDmg: number;
 }
 
+export interface ArenaPack5Balance {
+  sp: number;
+  s1Cd: number;
+  s1Dmg: number;
+  s1Range: number;
+  s1Width: number;
+  s1SlowTicks: number;
+  s1SlowMul: number;
+  s1ChainRange: number;
+  s1ChainDmg: number;
+  s1CrateDmg: number;
+  s2Cd: number;
+  s2SpdMul: number;
+  s2Drain: number;
+  s2Regen: number;
+  s2KillGain: number;
+  ultDur: number;
+  ultS1RangeMul: number;
+  ultS1WidthMul: number;
+  ultS1DmgMul: number;
+  ultS2SpdMul: number;
+}
+
 export interface ArenaBalanceConfig {
   common: ArenaCommonBalance;
   pack0: ArenaPack0Balance;
@@ -133,6 +156,7 @@ export interface ArenaBalanceConfig {
   pack2: ArenaPack2Balance;
   pack3: ArenaPack3Balance;
   pack4: ArenaPack4Balance;
+  pack5: ArenaPack5Balance;
 }
 
 export interface BalanceRange {
@@ -149,6 +173,7 @@ export const ARENA_BALANCE_LIMITS: {
   pack2: Record<keyof ArenaPack2Balance, BalanceRange>;
   pack3: Record<keyof ArenaPack3Balance, BalanceRange>;
   pack4: Record<keyof ArenaPack4Balance, BalanceRange>;
+  pack5: Record<keyof ArenaPack5Balance, BalanceRange>;
 } = {
   common: {
     hp: { min: 30, max: 500, step: 5, integer: true },
@@ -271,6 +296,28 @@ export const ARENA_BALANCE_LIMITS: {
     ultPullForce: { min: 0.2, max: 8, step: 0.1 },
     ultCoreRadius: { min: 12, max: 120, step: 2, integer: true },
     ultCrateDmg: { min: 0, max: 10, step: 1, integer: true },
+  },
+  pack5: {
+    sp: { min: 1, max: 6, step: 0.1 },
+    s1Cd: { min: 20, max: 600, step: 5, integer: true },
+    s1Dmg: { min: 1, max: 100, step: 1, integer: true },
+    s1Range: { min: 100, max: 900, step: 10, integer: true },
+    s1Width: { min: 10, max: 140, step: 2, integer: true },
+    s1SlowTicks: { min: 0, max: 360, step: 10, integer: true },
+    s1SlowMul: { min: 0.2, max: 1, step: 0.05 },
+    s1ChainRange: { min: 60, max: 600, step: 10, integer: true },
+    s1ChainDmg: { min: 0, max: 100, step: 1, integer: true },
+    s1CrateDmg: { min: 0, max: 10, step: 1, integer: true },
+    s2Cd: { min: 0, max: 120, step: 1, integer: true },
+    s2SpdMul: { min: 1.05, max: 3.5, step: 0.05 },
+    s2Drain: { min: 0.1, max: 5, step: 0.05 },
+    s2Regen: { min: 0.02, max: 3, step: 0.02 },
+    s2KillGain: { min: 0, max: 100, step: 5, integer: true },
+    ultDur: { min: 60, max: 900, step: 15, integer: true },
+    ultS1RangeMul: { min: 1, max: 2.5, step: 0.05 },
+    ultS1WidthMul: { min: 1, max: 3, step: 0.05 },
+    ultS1DmgMul: { min: 1, max: 2.5, step: 0.05 },
+    ultS2SpdMul: { min: 1.1, max: 4, step: 0.05 },
   },
 };
 
@@ -397,14 +444,34 @@ export const DEFAULT_ARENA_BALANCE: ArenaBalanceConfig = {
     ultCoreRadius: 34,
     ultCrateDmg: 1,
   },
+  pack5: {
+    sp: 2.65,
+    s1Cd: 135,
+    s1Dmg: 16,
+    s1Range: 340,
+    s1Width: 26,
+    s1SlowTicks: 90,
+    s1SlowMul: 0.58,
+    s1ChainRange: 260,
+    s1ChainDmg: 12,
+    s1CrateDmg: 2,
+    s2Cd: 0,
+    s2SpdMul: 1.55,
+    s2Drain: 0.95,
+    s2Regen: 0.32,
+    s2KillGain: 60,
+    ultDur: 360,
+    ultS1RangeMul: 1.45,
+    ultS1WidthMul: 1.75,
+    ultS1DmgMul: 1.2,
+    ultS2SpdMul: 1.8,
+  },
 };
 
 function clampVal(raw: unknown, fallback: number, r: BalanceRange): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(n)) return fallback;
-  const clamped = Math.max(r.min, Math.min(r.max, n));
-  if (r.integer) return Math.round(clamped);
-  return Math.round(clamped * 1000) / 1000;
+  return Math.max(r.min, Math.min(r.max, n));
 }
 
 function sanitizeSection<T extends object>(
@@ -472,7 +539,12 @@ export function sanitizeArenaBalance(raw: unknown): ArenaBalanceConfig {
       pack4.ultMinDist + 20
     );
   }
-  return { common, pack0, pack1, pack2, pack3, pack4 };
+  const pack5 = sanitizeSection(
+    src.pack5,
+    DEFAULT_ARENA_BALANCE.pack5,
+    ARENA_BALANCE_LIMITS.pack5
+  );
+  return { common, pack0, pack1, pack2, pack3, pack4, pack5 };
 }
 
 export function cloneArenaBalance(bal?: ArenaBalanceConfig | null): ArenaBalanceConfig {

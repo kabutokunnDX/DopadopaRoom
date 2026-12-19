@@ -470,6 +470,7 @@ export class InputController {
 
     let aim: [number, number] | null = this.pend.aim;
     let ap: number | null = this.pend.ap;
+    let touchS2Held = false;
 
     for (const q of this.ptrs.values()) {
       if (q.b === 'atk') {
@@ -478,6 +479,7 @@ export class InputController {
           aim = this.slideVector(q);
         }
       } else if (!this.isCancelActive(q)) {
+        if (q.b === 's2') touchS2Held = true;
         if (!aim && !this.pend.fromTouch) {
           aim = this.slideVector(q);
         }
@@ -531,7 +533,7 @@ export class InputController {
     I.ap = ap ?? (this.pend.s2 || (this.pend.ult && pkId === 4) ? 0.65 : 0.75);
 
     I.s1 = this.pend.s1 | 0;
-    I.s2 = this.pend.s2 | 0;
+    I.s2 = pkId === 5 ? (this.keys.KeyE || touchS2Held ? 1 : 0) : this.pend.s2 | 0;
     I.ult = this.pend.ult | 0;
     I.dodge = this.pend.dodge | 0;
 

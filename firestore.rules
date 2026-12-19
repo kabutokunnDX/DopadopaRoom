@@ -257,163 +257,25 @@ service cloud.firestore {
         && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isValidArenaCommon(c) {
-      return c is map
-        && c.keys().hasAll(['hp', 'atkDmg', 'atkCd', 'atkRange', 'dodgeCd', 'dodgeDur', 'dodgeSpd', 'dodgeInv'])
-        && c.keys().hasOnly(['hp', 'atkDmg', 'atkCd', 'atkRange', 'dodgeCd', 'dodgeDur', 'dodgeSpd', 'dodgeInv'])
-        && c.hp is number && c.hp >= 30 && c.hp <= 500
-        && c.atkDmg is number && c.atkDmg >= 1 && c.atkDmg <= 50
-        && c.atkCd is number && c.atkCd >= 6 && c.atkCd <= 120
-        && c.atkRange is number && c.atkRange >= 20 && c.atkRange <= 120
-        && c.dodgeCd is number && c.dodgeCd >= 15 && c.dodgeCd <= 360
-        && c.dodgeDur is number && c.dodgeDur >= 4 && c.dodgeDur <= 40
-        && c.dodgeSpd is number && c.dodgeSpd >= 3 && c.dodgeSpd <= 25
-        && c.dodgeInv is number && c.dodgeInv >= 0 && c.dodgeInv <= 60;
-    }
-
-    function isValidArenaPack0(p) {
-      return p is map
-        && p.keys().hasAll(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1MinFrames', 's1SpanFrames', 's1HitRadius', 's1Stun', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultKnock'])
-        && p.keys().hasOnly(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1MinFrames', 's1SpanFrames', 's1HitRadius', 's1Stun', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultSpdMul', 'ultKnock'])
-        && p.sp is number && p.sp >= 1 && p.sp <= 6
-        && p.s1Cd is number
-        && p.s1Dmg is number
-        && p.s1Spd is number
-        && p.s1MinFrames is number
-        && p.s1SpanFrames is number
-        && p.s1HitRadius is number
-        && p.s1Stun is number
-        && p.s2Cd is number
-        && p.s2Dmg is number
-        && p.s2Radius is number
-        && p.s2Knock is number
-        && p.s2CrateDmg is number
-        && p.ultDur is number
-        && p.ultInterval is number
-        && p.ultDmg is number
-        && p.ultRange is number
-        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 2.5))
-        && p.ultKnock is number;
-    }
-
-    function isValidArenaPack1(p) {
-      return p is map
-        && p.keys().hasAll(['sp', 's1Cd', 's1Spd', 's1MinFrames', 's1SpanFrames', 's2Cd', 's2Dmg', 's2Radius', 's2MinDist', 's2MaxDist', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultWidth', 'ultKnock'])
-        && p.keys().hasOnly(['sp', 's1Cd', 's1Spd', 's1MinFrames', 's1SpanFrames', 's2Cd', 's2Dmg', 's2Radius', 's2MinDist', 's2MaxDist', 's2Knock', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRange', 'ultWidth', 'ultSpdMul', 'ultKnock'])
-        && p.sp is number && p.sp >= 1 && p.sp <= 6
-        && p.s1Cd is number
-        && p.s1Spd is number
-        && p.s1MinFrames is number
-        && p.s1SpanFrames is number
-        && p.s2Cd is number
-        && p.s2Dmg is number
-        && p.s2Radius is number
-        && p.s2MinDist is number && p.s2MinDist >= 10 && p.s2MinDist <= 200
-        && p.s2MaxDist is number && p.s2MaxDist >= 80 && p.s2MaxDist <= 650
-        && p.s2MaxDist >= p.s2MinDist + 20
-        && p.s2Knock is number
-        && p.s2CrateDmg is number
-        && p.ultDur is number
-        && p.ultInterval is number
-        && p.ultDmg is number
-        && p.ultRange is number
-        && p.ultWidth is number
-        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 2.5))
-        && p.ultKnock is number;
-    }
-
-    function isValidArenaPack2(p) {
-      return p is map
-        && p.keys().hasAll(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1Radius', 's1Life', 's1DotTicks', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDarkTicks'])
-        && p.keys().hasOnly(['sp', 's1Cd', 's1Dmg', 's1Spd', 's1Radius', 's1Life', 's1DotTicks', 's2Cd', 's2Dmg', 's2Radius', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDarkTicks'])
-        && p.sp is number && p.sp >= 1 && p.sp <= 6
-        && p.s1Cd is number
-        && p.s1Dmg is number
-        && p.s1Spd is number
-        && p.s1Radius is number
-        && p.s1Life is number
-        && p.s1DotTicks is number
-        && p.s2Cd is number
-        && p.s2Dmg is number
-        && p.s2Radius is number
-        && p.s2Knock is number
-        && p.s2Stun is number
-        && p.s2CrateDmg is number
-        && p.ultDarkTicks is number;
-    }
-
-    function isValidArenaPack3(p) {
-      return p is map
-        && p.keys().hasAll(['sp', 's1Cd', 's1Dur', 's1SpdMul', 's2Cd', 's2Dmg', 's2Radius', 's2Offset', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRadius', 'ultKnock'])
-        && p.keys().hasOnly(['sp', 's1Cd', 's1Dur', 's1SpdMul', 's1ExitDmg', 's1ExitRadius', 's1ExitKnock', 's1ExitStun', 's1ExitCrateDmg', 's2Cd', 's2Dmg', 's2Radius', 's2Offset', 's2Knock', 's2Stun', 's2CrateDmg', 'ultDur', 'ultInterval', 'ultDmg', 'ultRadius', 'ultSpdMul', 'ultKnock', 'ultCrateDmg'])
-        && p.sp is number && p.sp >= 1 && p.sp <= 6
-        && p.s1Cd is number && p.s1Cd >= 10 && p.s1Cd <= 1200
-        && p.s1Dur is number && p.s1Dur >= 10 && p.s1Dur <= 600
-        && p.s1SpdMul is number && p.s1SpdMul >= 0 && p.s1SpdMul <= 6
-        && (!('s1ExitDmg' in p) || (p.s1ExitDmg is number && p.s1ExitDmg >= 0 && p.s1ExitDmg <= 200))
-        && (!('s1ExitRadius' in p) || (p.s1ExitRadius is number && p.s1ExitRadius >= 10 && p.s1ExitRadius <= 400))
-        && (!('s1ExitKnock' in p) || (p.s1ExitKnock is number && p.s1ExitKnock >= 0 && p.s1ExitKnock <= 80))
-        && (!('s1ExitStun' in p) || (p.s1ExitStun is number && p.s1ExitStun >= 0 && p.s1ExitStun <= 120))
-        && (!('s1ExitCrateDmg' in p) || (p.s1ExitCrateDmg is number && p.s1ExitCrateDmg >= 0 && p.s1ExitCrateDmg <= 20))
-        && p.s2Cd is number && p.s2Cd >= 10 && p.s2Cd <= 1200
-        && p.s2Dmg is number && p.s2Dmg >= 1 && p.s2Dmg <= 200
-        && p.s2Radius is number && p.s2Radius >= 15 && p.s2Radius <= 400
-        && p.s2Offset is number && p.s2Offset >= 0 && p.s2Offset <= 300
-        && p.s2Knock is number && p.s2Knock >= 0 && p.s2Knock <= 80
-        && p.s2Stun is number && p.s2Stun >= 0 && p.s2Stun <= 150
-        && p.s2CrateDmg is number && p.s2CrateDmg >= 1 && p.s2CrateDmg <= 20
-        && p.ultDur is number && p.ultDur >= 10 && p.ultDur <= 600
-        && p.ultInterval is number && p.ultInterval >= 1 && p.ultInterval <= 60
-        && p.ultDmg is number && p.ultDmg >= 1 && p.ultDmg <= 100
-        && p.ultRadius is number && p.ultRadius >= 10 && p.ultRadius <= 200
-        && (!('ultSpdMul' in p) || (p.ultSpdMul is number && p.ultSpdMul >= 0 && p.ultSpdMul <= 6))
-        && p.ultKnock is number && p.ultKnock >= 0 && p.ultKnock <= 50
-        && (!('ultCrateDmg' in p) || (p.ultCrateDmg is number && p.ultCrateDmg >= 1 && p.ultCrateDmg <= 20));
-    }
-
-    function isValidArenaPack4(p) {
-      return p is map
-        && p.keys().hasAll(['sp', 's1Cd', 's1Dur', 's1FireInterval', 's1OrbitRadius', 's1OrbitSpd', 's1OrbitDmg', 's1OrbitKnock', 's1OrbitHitCd', 's1ShotDmg', 's1ShotSpd', 's1ShotRadius', 's1ShotLife', 's1ShotKnock', 's1CrateDmg', 's2Cd', 's2Dur', 's2SpdMul', 'ultMinDist', 'ultMaxDist', 'ultDur', 'ultInterval', 'ultDmg', 'ultPullRadius', 'ultPullForce', 'ultCoreRadius', 'ultCrateDmg'])
-        && p.keys().hasOnly(['sp', 's1Cd', 's1Dur', 's1FireInterval', 's1OrbitRadius', 's1OrbitSpd', 's1OrbitDmg', 's1OrbitKnock', 's1OrbitHitCd', 's1ShotDmg', 's1ShotSpd', 's1ShotRadius', 's1ShotLife', 's1ShotKnock', 's1CrateDmg', 's2Cd', 's2Dur', 's2SpdMul', 'ultMinDist', 'ultMaxDist', 'ultDur', 'ultInterval', 'ultDmg', 'ultPullRadius', 'ultPullForce', 'ultCoreRadius', 'ultCrateDmg'])
-        && p.sp is number && p.sp >= 1 && p.sp <= 6
-        && p.s1Cd is number && p.s1Cd >= 20 && p.s1Cd <= 600
-        && p.s1Dur is number && p.s1Dur >= 60 && p.s1Dur <= 900
-        && p.s1FireInterval is number && p.s1FireInterval >= 5 && p.s1FireInterval <= 120
-        && p.s1OrbitRadius is number && p.s1OrbitRadius >= 20 && p.s1OrbitRadius <= 120
-        && p.s1OrbitSpd is number && p.s1OrbitSpd >= 0.01 && p.s1OrbitSpd <= 0.3
-        && p.s1OrbitDmg is number && p.s1OrbitDmg >= 1 && p.s1OrbitDmg <= 80
-        && p.s1OrbitKnock is number && p.s1OrbitKnock >= 0 && p.s1OrbitKnock <= 40
-        && p.s1OrbitHitCd is number && p.s1OrbitHitCd >= 6 && p.s1OrbitHitCd <= 90
-        && p.s1ShotDmg is number && p.s1ShotDmg >= 1 && p.s1ShotDmg <= 100
-        && p.s1ShotSpd is number && p.s1ShotSpd >= 2 && p.s1ShotSpd <= 22
-        && p.s1ShotRadius is number && p.s1ShotRadius >= 5 && p.s1ShotRadius <= 36
-        && p.s1ShotLife is number && p.s1ShotLife >= 15 && p.s1ShotLife <= 240
-        && p.s1ShotKnock is number && p.s1ShotKnock >= 0 && p.s1ShotKnock <= 40
-        && p.s1CrateDmg is number && p.s1CrateDmg >= 0 && p.s1CrateDmg <= 10
-        && p.s2Cd is number && p.s2Cd >= 20 && p.s2Cd <= 600
-        && p.s2Dur is number && p.s2Dur >= 20 && p.s2Dur <= 480
-        && p.s2SpdMul is number && p.s2SpdMul >= 1.05 && p.s2SpdMul <= 3.5
-        && p.ultMinDist is number && p.ultMinDist >= 0 && p.ultMinDist <= 200
-        && p.ultMaxDist is number && p.ultMaxDist >= 80 && p.ultMaxDist <= 550
-        && p.ultMaxDist >= p.ultMinDist + 20
-        && p.ultDur is number && p.ultDur >= 30 && p.ultDur <= 600
-        && p.ultInterval is number && p.ultInterval >= 2 && p.ultInterval <= 60
-        && p.ultDmg is number && p.ultDmg >= 1 && p.ultDmg <= 80
-        && p.ultPullRadius is number && p.ultPullRadius >= 60 && p.ultPullRadius <= 450
-        && p.ultPullForce is number && p.ultPullForce >= 0.2 && p.ultPullForce <= 8
-        && p.ultCoreRadius is number && p.ultCoreRadius >= 12 && p.ultCoreRadius <= 120
-        && p.ultCrateDmg is number && p.ultCrateDmg >= 0 && p.ultCrateDmg <= 10;
+    function isValidArenaSection(s) {
+      return s is map && s.size() <= 80;
     }
 
     function isValidArenaBalance(data) {
-      return data.keys().hasAll(['common', 'pack0', 'pack1', 'pack2', 'updatedAt', 'updatedBy'])
-        && data.keys().hasOnly(['common', 'pack0', 'pack1', 'pack2', 'pack3', 'pack4', 'updatedAt', 'updatedBy'])
-        && isValidArenaCommon(data.common)
-        && isValidArenaPack0(data.pack0)
-        && isValidArenaPack1(data.pack1)
-        && isValidArenaPack2(data.pack2)
-        && (!('pack3' in data) || isValidArenaPack3(data.pack3))
-        && (!('pack4' in data) || isValidArenaPack4(data.pack4))
+      return data.keys().hasAll(['common', 'updatedAt', 'updatedBy'])
+        && data.keys().size() <= 32
+        && isValidArenaSection(data.common)
+        && (!('pack0' in data) || isValidArenaSection(data.pack0))
+        && (!('pack1' in data) || isValidArenaSection(data.pack1))
+        && (!('pack2' in data) || isValidArenaSection(data.pack2))
+        && (!('pack3' in data) || isValidArenaSection(data.pack3))
+        && (!('pack4' in data) || isValidArenaSection(data.pack4))
+        && (!('pack5' in data) || isValidArenaSection(data.pack5))
+        && (!('pack6' in data) || isValidArenaSection(data.pack6))
+        && (!('pack7' in data) || isValidArenaSection(data.pack7))
+        && (!('pack8' in data) || isValidArenaSection(data.pack8))
+        && (!('pack9' in data) || isValidArenaSection(data.pack9))
+        && (!('pack10' in data) || isValidArenaSection(data.pack10))
         && data.updatedAt is timestamp
         && data.updatedBy is string
         && data.updatedBy == request.auth.uid
@@ -529,7 +391,7 @@ service cloud.firestore {
         && configId == 'brawl_arena_online'
         && isValidArenaBalance(incoming())
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['common', 'pack0', 'pack1', 'pack2', 'pack3', 'pack4', 'updatedAt', 'updatedBy'])
+        && incoming().diff(existing()).affectedKeys().size() <= 32
         && isAdmin();
       allow delete: if isValidId(configId) && isAdmin();
     }

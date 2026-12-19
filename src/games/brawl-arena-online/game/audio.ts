@@ -174,6 +174,16 @@ class SoundEngine {
     this.tone(220, 52, 0.28, 'sine', 0.09);
   }
 
+  public electricChain(ov = false): void {
+    this.tone(ov ? 1180 : 940, 220, ov ? 0.2 : 0.15, 'sawtooth', ov ? 0.09 : 0.07);
+    this.tone(ov ? 1560 : 1320, 420, ov ? 0.14 : 0.1, 'square', ov ? 0.05 : 0.04);
+  }
+
+  public overVoltage(): void {
+    this.tone(360, 1280, 0.22, 'sawtooth', 0.09);
+    this.tone(540, 1680, 0.26, 'triangle', 0.07);
+  }
+
   public ult(): void {
     this.tone(330, 880, 0.24, 'triangle', 0.1);
   }
