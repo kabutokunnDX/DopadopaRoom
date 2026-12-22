@@ -81,26 +81,52 @@ export const FighterArt: React.FC<FighterArtProps> = ({ packId, size = 64 }) => 
     );
   }
 
+  if (packId === 5) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#231D04" stroke="#EAB308" strokeWidth="2" />
+        <path
+          d="M15 24 L25 32 L18 39 M65 56 L55 48 L62 41"
+          stroke="#FDE047"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="40" cy="40" r="20" fill="#EAB308" stroke="#FEF9C3" strokeWidth="2.5" />
+        <path
+          d="M44 23 L31 42 H41 L35 57 L50 37 H40 Z"
+          fill="#FEF9C3"
+          stroke="#854D0E"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="56" cy="22" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
+        <circle cx="56" cy="58" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
+      </svg>
+    );
+  }
+
+  // packId === 6: グラシア（氷晶騎士）
   return (
     <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
-      <circle cx="40" cy="40" r="36" fill="#231D04" stroke="#EAB308" strokeWidth="2" />
-      <path
-        d="M15 24 L25 32 L18 39 M65 56 L55 48 L62 41"
-        stroke="#FDE047"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="40" cy="40" r="20" fill="#EAB308" stroke="#FEF9C3" strokeWidth="2.5" />
-      <path
-        d="M44 23 L31 42 H41 L35 57 L50 37 H40 Z"
-        fill="#FEF9C3"
-        stroke="#854D0E"
+      <circle cx="40" cy="40" r="36" fill="#08242C" stroke="#0891B2" strokeWidth="2" />
+      <polygon
+        points="40,8 68,24 68,56 40,72 12,56 12,24"
+        stroke="#67E8F9"
         strokeWidth="1.5"
-        strokeLinejoin="round"
+        strokeOpacity="0.65"
+        strokeDasharray="6 4"
       />
-      <circle cx="56" cy="22" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
-      <circle cx="56" cy="58" r="7.5" fill="#FACC15" stroke="#FEFCE8" strokeWidth="2.2" />
+      <circle cx="40" cy="40" r="20" fill="#0891B2" stroke="#CFFAFE" strokeWidth="2.5" />
+      <path d="M40 22 L52 40 L40 58 L28 40 Z" fill="#164E63" stroke="#67E8F9" strokeWidth="1.5" />
+      <path d="M42 32 L50 40 L42 48 L36 40 Z" fill="#ECFEFF" />
+      <path d="M51 14 L69 22 L51 30 Z" fill="#67E8F9" stroke="#ECFEFF" strokeWidth="1.5" />
+      <path
+        d="M50 50 L62 47 L66 56 L62 65 L50 62 Z"
+        fill="#A5F3FC"
+        stroke="#ECFEFF"
+        strokeWidth="1.6"
+      />
     </svg>
   );
 };

@@ -7,6 +7,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   cloneArenaBalance,
   DEFAULT_ARENA_BALANCE,
+  getFirstEnabledPack,
+  isPackDisabled,
   sanitizeArenaBalance,
   type ArenaBalanceConfig,
 } from '../games/brawl-arena-online/shared/balance.ts';
@@ -94,6 +96,8 @@ interface ClientSession {
   lastSeenAt: number;
   disconnectedAt: number | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
+  isAdmin: boolean;
+  authSeq: number;
 }
 
 interface QueueEntry {
@@ -171,6 +175,10 @@ function decodeFirestoreValue(val: unknown): unknown {
   if ('doubleValue' in v) return Number(v.doubleValue);
   if ('booleanValue' in v) return Boolean(v.booleanValue);
   if ('stringValue' in v) return String(v.stringValue);
+  if ('arrayValue' in v && v.arrayValue && typeof v.arrayValue === 'object') {
+    const values = (v.arrayValue as { values?: unknown[] }).values ?? [];
+    return values.map((item) => decodeFirestoreValue(item));
+  }
   if ('mapValue' in v && v.mapValue && typeof v.mapValue === 'object') {
     const fields = (v.mapValue as { fields?: Record<string, unknown> }).fields ?? {};
     const out: Record<string, unknown> = {};
@@ -204,15 +212,11 @@ function loadFirebaseAppletConfig(): {
   }
 }
 
-async function verifyAdminRequest(
-  req: express.Request
+async function verifyAdminToken(
+  idToken: string
 ): Promise<{ ok: true; uid: string; email: string } | { ok: false; status: number; error: string }> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { ok: false, status: 401, error: '管理者認証トークンが必要です。' };
-  }
-  const idToken = authHeader.slice('Bearer '.length).trim();
-  if (!idToken || idToken.length > 8192) {
+  const cleanToken = idToken.trim();
+  if (!cleanToken || cleanToken.length > 8192) {
     return { ok: false, status: 401, error: '認証トークンの形式が不正です。' };
   }
 
@@ -229,7 +233,7 @@ async function verifyAdminRequest(
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken: cleanToken }),
         cache: 'no-store',
       }
     );
@@ -257,7 +261,7 @@ async function verifyAdminRequest(
       uid
     )}`;
     const adminRes = await fetch(adminDocUrl, {
-      headers: { Authorization: `Bearer ${idToken}` },
+      headers: { Authorization: `Bearer ${cleanToken}` },
       cache: 'no-store',
     });
     if (adminRes.ok) {
@@ -268,6 +272,16 @@ async function verifyAdminRequest(
   } catch {
     return { ok: false, status: 502, error: '認証サーバーへの問い合わせに失敗しました。' };
   }
+}
+
+async function verifyAdminRequest(
+  req: express.Request
+): Promise<{ ok: true; uid: string; email: string } | { ok: false; status: number; error: string }> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return { ok: false, status: 401, error: '管理者認証トークンが必要です。' };
+  }
+  return verifyAdminToken(authHeader.slice('Bearer '.length));
 }
 
 export function attachBrawlArenaServer(server: http.Server, app: express.Express): void {
@@ -307,9 +321,30 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       }
       activeBalance = sanitizeArenaBalance(decoded);
       balanceLoadedAtMs = Date.now();
+      const fallbackPack = getFirstEnabledPack(activeBalance, PACKS.length);
+      for (const q of queue) {
+        const sess = clients.get(q.clientId);
+        if (!sess?.isAdmin && isPackDisabled(activeBalance, q.pack)) {
+          q.pack = fallbackPack;
+        }
+      }
       for (const room of rooms.values()) {
         if (room.sim) {
           room.sim.balance = cloneArenaBalance(activeBalance);
+        } else if (room.status === 'select') {
+          let changed = false;
+          for (const p of room.players) {
+            if (p.role !== 'player') continue;
+            const sess = clients.get(p.id);
+            if (!sess?.isAdmin && isPackDisabled(activeBalance, p.pack)) {
+              p.pack = fallbackPack;
+              p.ready = false;
+              changed = true;
+            }
+          }
+          if (changed) {
+            broadcastRoom(room, { type: 'room:update', room: serializeRoom(room) });
+          }
         }
       }
       broadcastAll({ type: 'arena:balance', balance: activeBalance });
@@ -536,6 +571,7 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       bombs: sim.bombs.map((b) => ({ ...b })),
       decoys: sim.decoys.map((d) => ({ ...d })),
       blackHoles: sim.blackHoles.map((bh) => ({ ...bh })),
+      blizzards: (sim.blizzards ?? []).map((bz) => ({ ...bz })),
       ...(includeCrates ? { crates: sim.crates.map((c) => ({ ...c })) } : {}),
       ...(full && sim.inactiveSlots ? { inactiveSlots: [...sim.inactiveSlots] } : {}),
       ...(full ? { balance: sim.balance, rules: sim.rules, full: true } : {}),
@@ -575,13 +611,20 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       const human = room.players.find((p) => p.role === 'player' && p.playerIndex === idx);
       const cpu = room.cpus.find((c) => c.playerIndex === idx);
       if (human) {
-        packs.push(human.pack);
+        const sess = clients.get(human.id);
+        const allowDisabled = Boolean(sess?.isAdmin);
+        const finalPack =
+          !allowDisabled && isPackDisabled(activeBalance, human.pack)
+            ? getFirstEnabledPack(activeBalance, PACKS.length)
+            : human.pack;
+        human.pack = finalPack;
+        packs.push(finalPack);
         cpuMems.push(createCpuMemory('normal'));
       } else if (cpu) {
         packs.push(cpu.pack);
         cpuMems.push(createCpuMemory(cpu.difficulty));
       } else {
-        packs.push(idx % PACKS.length);
+        packs.push(getFirstEnabledPack(activeBalance, PACKS.length));
         inactiveSlots.push(idx);
         cpuMems.push(createCpuMemory('normal'));
       }
@@ -684,6 +727,11 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
         continue;
       }
 
+      const fallbackPack = getFirstEnabledPack(activeBalance, PACKS.length);
+      const packA =
+        !sessA.isAdmin && isPackDisabled(activeBalance, a.pack) ? fallbackPack : a.pack;
+      const packB =
+        !sessB.isAdmin && isPackDisabled(activeBalance, b.pack) ? fallbackPack : b.pack;
       const code = generateRoomCode();
       const rules = cloneRoomSettings(DEFAULT_ROOM_SETTINGS);
       rules.teamSize = 1;
@@ -703,7 +751,7 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
             name: a.name,
             role: 'player',
             playerIndex: 0,
-            pack: a.pack,
+            pack: packA,
             ready: false,
             rematchVote: false,
           },
@@ -712,7 +760,7 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
             name: b.name,
             role: 'player',
             playerIndex: 1,
-            pack: b.pack,
+            pack: packB,
             ready: false,
             rematchVote: false,
           },
@@ -894,6 +942,8 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       lastSeenAt: Date.now(),
       disconnectedAt: null,
       graceTimer: null,
+      isAdmin: false,
+      authSeq: 0,
     };
     clients.set(session.id, session);
     sendWelcome(session);
@@ -1055,6 +1105,22 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
   function handleMessage(session: ClientSession, data: Record<string, unknown>): void {
     const type = String(data.type);
 
+    if (type === 'auth:admin') {
+      const seq = ++session.authSeq;
+      const rawToken = typeof data.idToken === 'string' ? data.idToken : '';
+      if (!rawToken) {
+        session.isAdmin = false;
+        sendToSession(session, { type: 'admin:status', isAdmin: false });
+        return;
+      }
+      void verifyAdminToken(rawToken).then((res) => {
+        if (session.authSeq !== seq) return;
+        session.isAdmin = res.ok;
+        sendToSession(session, { type: 'admin:status', isAdmin: res.ok });
+      });
+      return;
+    }
+
     if (type === 'lobby:chat') {
       const text = sanitizeChatText(data.text);
       if (!text) return;
@@ -1081,7 +1147,11 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       }
       removeClientFromQueue(session.id);
       const name = sanitizeName(data.name, session.name);
-      const pack = sanitizePack(data.pack, 0);
+      const rawPack = sanitizePack(data.pack, getFirstEnabledPack(activeBalance, PACKS.length));
+      const pack =
+        !session.isAdmin && isPackDisabled(activeBalance, rawPack)
+          ? getFirstEnabledPack(activeBalance, PACKS.length)
+          : rawPack;
       session.name = name;
       queue.push({ clientId: session.id, name, pack, joinedAt: Date.now() });
       sendToSession(session, { type: 'queue:waiting' });
@@ -1104,7 +1174,11 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       }
       const name = sanitizeName(data.name, session.name);
       session.name = name;
-      const pack = sanitizePack(data.pack, 0);
+      const rawPack = sanitizePack(data.pack, getFirstEnabledPack(activeBalance, PACKS.length));
+      const pack =
+        !session.isAdmin && isPackDisabled(activeBalance, rawPack)
+          ? getFirstEnabledPack(activeBalance, PACKS.length)
+          : rawPack;
       const isPublic = Boolean(data.isPublic ?? true);
       const title = sanitizeRoomTitle(data.roomName, `${name}の部屋`);
       const rules = sanitizeRoomSettings(data.rules);
@@ -1184,7 +1258,11 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
 
       const name = sanitizeName(data.name, session.name);
       session.name = name;
-      const pack = sanitizePack(data.pack, 0);
+      const rawPack = sanitizePack(data.pack, getFirstEnabledPack(activeBalance, PACKS.length));
+      const pack =
+        !session.isAdmin && isPackDisabled(activeBalance, rawPack)
+          ? getFirstEnabledPack(activeBalance, PACKS.length)
+          : rawPack;
       const asSpectator = Boolean(data.asSpectator);
 
       if (asSpectator) {
@@ -1370,7 +1448,15 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
 
     if (type === 'room:selectPack') {
       if (room.status !== 'select' || me.role !== 'player' || me.ready) return;
-      me.pack = sanitizePack(data.pack, me.pack);
+      const nextPack = sanitizePack(data.pack, me.pack);
+      if (!session.isAdmin && isPackDisabled(activeBalance, nextPack)) {
+        sendToSession(session, {
+          type: 'room:error',
+          message: 'このキャラクターは現在無効化されているため選択できません。',
+        });
+        return;
+      }
+      me.pack = nextPack;
       broadcastRoom(room, { type: 'room:update', room: serializeRoom(room) });
       return;
     }
@@ -1392,7 +1478,11 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
         room.players.some((p) => p.role === 'player' && p.playerIndex === slotIndex) ||
         room.cpus.some((c) => c.playerIndex === slotIndex);
       if (occupied) return;
-      const pack = sanitizePack(data.pack, slotIndex % PACKS.length);
+      const rawPack = sanitizePack(data.pack, getFirstEnabledPack(activeBalance, PACKS.length));
+      const pack =
+        !session.isAdmin && isPackDisabled(activeBalance, rawPack)
+          ? getFirstEnabledPack(activeBalance, PACKS.length)
+          : rawPack;
       const difficulty = sanitizeDifficulty(data.difficulty);
       room.cpus.push({
         playerIndex: slotIndex,
@@ -1419,7 +1509,17 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       const slotIndex = Number(data.slotIndex);
       const cpu = room.cpus.find((c) => c.playerIndex === slotIndex);
       if (!cpu) return;
-      if (data.pack !== undefined) cpu.pack = sanitizePack(data.pack, cpu.pack);
+      if (data.pack !== undefined) {
+        const nextPack = sanitizePack(data.pack, cpu.pack);
+        if (!session.isAdmin && isPackDisabled(activeBalance, nextPack)) {
+          sendToSession(session, {
+            type: 'room:error',
+            message: 'このキャラクターは現在無効化されているためCPUに指定できません。',
+          });
+          return;
+        }
+        cpu.pack = nextPack;
+      }
       if (data.difficulty !== undefined) cpu.difficulty = sanitizeDifficulty(data.difficulty);
       broadcastRoom(room, { type: 'room:update', room: serializeRoom(room) });
       return;

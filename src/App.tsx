@@ -224,6 +224,32 @@ export default function App() {
     upsertMetaTag('name', 'twitter:title', title);
     upsertMetaTag('name', 'twitter:description', description);
     upsertMetaTag('name', 'twitter:image', imageUrl);
+
+    const ldScript = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+    if (ldScript && ldScript.textContent) {
+      try {
+        const data = JSON.parse(ldScript.textContent);
+        const nodes = Array.isArray(data?.['@graph']) ? data['@graph'] : [data];
+        let changed = false;
+        const siteRootUrl = `${window.location.origin}/`;
+        for (const node of nodes) {
+          if (
+            node &&
+            typeof node === 'object' &&
+            (node['@type'] === 'WebSite' || node['@type'] === 'WebApplication') &&
+            node.url !== siteRootUrl
+          ) {
+            node.url = siteRootUrl;
+            changed = true;
+          }
+        }
+        if (changed) {
+          ldScript.textContent = JSON.stringify(data);
+        }
+      } catch {
+        // Ignore malformed JSON-LD
+      }
+    }
   }, [activeGame, getDisplayTitle]);
 
   const launchGame = useCallback(

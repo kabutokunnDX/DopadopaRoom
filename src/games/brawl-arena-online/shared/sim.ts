@@ -7,6 +7,7 @@ import {
   cloneRoomSettings,
   DEFAULT_ROOM_SETTINGS,
   hasLineOfSight,
+  raycastWalls,
   type ArenaId,
   type ArenaRoomSettings,
 } from './rules.ts';
@@ -292,10 +293,23 @@ export const PACKS: readonly CharacterPack[] = [
     c: '#eab308',
     accent: '#fde047',
     sp: 2.65,
-    passive: '高圧放電：ElectricChainは壁を貫通し、2vs2では近くの別敵へ連鎖する',
-    s1: { n: 'ElectricChain', cd: 135, d: '前方に壁貫通のジグザグ電撃を放つ。命中時にダメージ＋移動速度低下（2vs2では近くの敵へ連鎖）' },
+    passive: '高圧放電：2vs2では近くの別敵へ連鎖し、OverVoltage中のみ壁を貫通する',
+    s1: { n: 'ElectricChain', cd: 135, d: '前方にジグザグ電撃を放つ（OverVoltage中のみ壁貫通）。2vs2では近くの敵へ連鎖' },
     s2: { n: 'Discharge', cd: 0, d: 'CTなし。長押しで電気ゲージを消費して高速移動（時間経過・2vs2キルで回復）' },
-    u: { n: 'OverVoltage', d: '一定時間S1/S2が強化され電気ゲージが無限になる。ElectricChainの範囲も大幅拡大' },
+    u: { n: 'OverVoltage', d: '一定時間S1/S2が強化され電気ゲージが無限になる。ElectricChainが壁貫通＆範囲拡大' },
+  },
+  {
+    id: 6,
+    n: '氷晶騎士',
+    title: 'グラシア',
+    role: '氷結・制御型',
+    c: '#0891b2',
+    accent: '#67e8f9',
+    sp: 2.5,
+    passive: '氷結反射：氷盾展開中は被ダメージを大幅軽減し、終了時に周囲へ氷結パルスを放つ',
+    s1: { n: '氷槍連射', cd: 150, d: '狙った方向へ3本の氷の槍を扇状に発射し、命中時にダメージと鈍足を与える' },
+    s2: { n: '氷盾', cd: 240, d: '一定時間ダメージ軽減＋微回復の氷盾を展開。再入力または終了時に周囲を氷結爆破' },
+    u: { n: 'ブリザード', d: '指定した地点に吹雪エリアを発生させ、範囲内の敵に継続ダメージと強い鈍足を与える' },
   },
 ];
 
@@ -360,6 +374,7 @@ export interface PlayerState {
   elec?: number;
   dcOn?: number;
   ovT?: number;
+  iceShieldT?: number;
   atkT: number;
   atkSide: number;
   dmgDealt: number;
@@ -398,7 +413,9 @@ export interface ShotState {
   crateDmg?: number;
   pierceWalls?: boolean;
   knock?: number;
-  kind?: 'sat';
+  kind?: 'sat' | 'ice';
+  slowTicks?: number;
+  slowMul?: number;
 }
 
 export interface BombState {
@@ -441,6 +458,21 @@ export interface BlackHoleState {
   crateDmg: number;
 }
 
+export interface BlizzardState {
+  id: number;
+  x: number;
+  y: number;
+  o: number;
+  t: number;
+  maxT: number;
+  r: number;
+  interval: number;
+  dmg: number;
+  slowTicks: number;
+  slowMul: number;
+  crateDmg: number;
+}
+
 export type SimPhase = 'menu' | 'count' | 'fight' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
@@ -469,6 +501,8 @@ export type SimEvent =
       chains?: Array<[number, number, number, number]>;
     }
   | { t: 'ov'; x: number; y: number; i: number }
+  | { t: 'iceShield'; x: number; y: number; i: number; mode: 'start' | 'shatter'; r?: number }
+  | { t: 'blizzard'; x: number; y: number; i: number; r: number }
   | { t: 'ult'; x: number; y: number; i: number; k: number }
   | { t: 'item'; x: number; y: number; kind: ItemType }
   | { t: 'roundEnd'; w: number }
@@ -493,6 +527,7 @@ export interface SimState {
   bombs: BombState[];
   decoys: DecoyState[];
   blackHoles: BlackHoleState[];
+  blizzards?: BlizzardState[];
   ev: SimEvent[];
   balance: ArenaBalanceConfig;
   rules: ArenaRoomSettings;
@@ -548,7 +583,8 @@ export function getPackParams(B: ArenaBalanceConfig, pkId: number): {
   if (pkId === 2) return { sp: B.pack2.sp, s1Cd: B.pack2.s1Cd, s2Cd: B.pack2.s2Cd };
   if (pkId === 3) return { sp: B.pack3.sp, s1Cd: B.pack3.s1Cd, s2Cd: B.pack3.s2Cd };
   if (pkId === 4) return { sp: B.pack4.sp, s1Cd: B.pack4.s1Cd, s2Cd: B.pack4.s2Cd };
-  return { sp: B.pack5.sp, s1Cd: B.pack5.s1Cd, s2Cd: B.pack5.s2Cd };
+  if (pkId === 5) return { sp: B.pack5.sp, s1Cd: B.pack5.s1Cd, s2Cd: B.pack5.s2Cd };
+  return { sp: B.pack6.sp, s1Cd: B.pack6.s1Cd, s2Cd: B.pack6.s2Cd };
 }
 
 export function blankInput(): PlayerInput {
@@ -597,6 +633,7 @@ export function mkPlayer(x: number, maxHp: number = CFG.HP, y: number = CFG.H / 
     elec: 100,
     dcOn: 0,
     ovT: 0,
+    iceShieldT: 0,
     atkT: 0,
     atkSide: 0,
     dmgDealt: 0,
@@ -656,6 +693,7 @@ export function newState(
     bombs: [],
     decoys: [],
     blackHoles: [],
+    blizzards: [],
     ev: [],
     balance: bal,
     rules: rls,
@@ -694,6 +732,7 @@ export function resetRound(S: SimState): void {
   S.bombs = [];
   S.decoys = [];
   S.blackHoles = [];
+  S.blizzards = [];
   S.phase = 'count';
   S.timer = CFG.COUNT;
 }
@@ -765,8 +804,13 @@ function hurt(
   const p = S.players[i];
   if (!p || p.inv > 0 || p.hp <= 0) return;
   const wasAlive = p.hp > 0;
-  const actual = Math.min(p.hp, dmg);
-  p.hp = Math.max(0, p.hp - dmg);
+  const B = S.balance ?? DEFAULT_ARENA_BALANCE;
+  const shieldedDmg =
+    (p.iceShieldT ?? 0) > 0
+      ? Math.max(0.5, dmg * (1 - Math.max(0, Math.min(0.85, B.pack6.s2DmgCut))))
+      : dmg;
+  const actual = Math.min(p.hp, shieldedDmg);
+  p.hp = Math.max(0, p.hp - shieldedDmg);
   p.kx += kx;
   p.ky += ky;
   if (!ns) p.stun = Math.max(p.stun, 6);
@@ -783,11 +827,60 @@ function hurt(
       getTeamSize(S) === 2 &&
       S.packs[resolvedAttacker] === 5
     ) {
-      const killGain = (S.balance ?? DEFAULT_ARENA_BALANCE).pack5.s2KillGain;
+      const killGain = B.pack5.s2KillGain;
       o.elec = Math.min(100, (o.elec ?? 100) + killGain);
     }
   }
-  S.ev.push({ t: 'hit', x: p.x, y: p.y, d: dmg, i });
+  S.ev.push({ t: 'hit', x: p.x, y: p.y, d: shieldedDmg, i });
+}
+
+function triggerIceShatter(S: SimState, i: number): void {
+  const p = S.players[i];
+  if (!p) return;
+  const B = S.balance ?? DEFAULT_ARENA_BALANCE;
+  const ts = getTeamSize(S);
+  const r = B.pack6.s2PulseRadius;
+  const dmg = B.pack6.s2PulseDmg * mul(p);
+  p.iceShieldT = 0;
+  for (let j = 0; j < S.players.length; j++) {
+    if (!isEnemyIndex(i, j, ts)) continue;
+    const o = S.players[j];
+    if (!o || o.hp <= 0 || o.burrow > 0) continue;
+    const dx = o.x - p.x;
+    const dy = o.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= r + CFG.R) {
+      if (o.inv > 0) continue;
+      const rx = d > 0 ? dx / d : p.fx;
+      const ry = d > 0 ? dy / d : p.fy;
+      if (dmg > 0 || B.pack6.s2PulseKnock > 0) {
+        hurt(
+          S,
+          j,
+          dmg,
+          rx * B.pack6.s2PulseKnock,
+          ry * B.pack6.s2PulseKnock,
+          true,
+          i
+        );
+      }
+      if (B.pack6.s2PulseSlowTicks > 0) {
+        o.slow = Math.max(o.slow ?? 0, B.pack6.s2PulseSlowTicks);
+        o.slowMul = Math.min(
+          o.slowMul && (o.slow ?? 0) > 0 ? o.slowMul : 1,
+          B.pack6.s2PulseSlowMul
+        );
+      }
+    }
+  }
+  if (B.pack6.s2CrateDmg > 0) {
+    for (const c of S.crates) {
+      if (Math.hypot(c.x - p.x, c.y - p.y) <= r + 14) {
+        damageCrate(S, c, B.pack6.s2CrateDmg, i);
+      }
+    }
+  }
+  S.ev.push({ t: 'iceShield', x: p.x, y: p.y, i, mode: 'shatter', r });
 }
 
 function emergeBurrow(S: SimState, i: number): void {
@@ -1103,10 +1196,10 @@ function cast(
     const dmg = B.pack5.s1Dmg * (isOv ? B.pack5.ultS1DmgMul : 1) * mul(p);
     const chainDmg = B.pack5.s1ChainDmg * (isOv ? B.pack5.ultS1DmgMul : 1) * mul(p);
     const chainRange = B.pack5.s1ChainRange * (isOv ? B.pack5.ultS1RangeMul : 1);
-    const slowTicks = B.pack5.s1SlowTicks;
-    const slowMul = B.pack5.s1SlowMul;
-    const x2 = Math.max(8, Math.min(CFG.W - 8, p.x + ax * range));
-    const y2 = Math.max(8, Math.min(CFG.H - 8, p.y + ay * range));
+    const walls = getArenaWalls(S.rules?.arenaId);
+    const effectiveRange = isOv ? range : raycastWalls(p.x, p.y, ax, ay, range, walls);
+    const x2 = Math.max(8, Math.min(CFG.W - 8, p.x + ax * effectiveRange));
+    const y2 = Math.max(8, Math.min(CFG.H - 8, p.y + ay * effectiveRange));
 
     const hitSet = new Set<number>();
     const chains: Array<[number, number, number, number]> = [];
@@ -1120,13 +1213,11 @@ function cast(
       const dy = o.y - p.y;
       const al = dx * ax + dy * ay;
       const pe = Math.abs(dx * ay - dy * ax);
-      if (al >= -CFG.R * 0.5 && al <= range + CFG.R && pe <= halfW + CFG.R) {
+      const maxAl = isOv ? range + CFG.R : effectiveRange + CFG.R * 0.35;
+      if (al >= -CFG.R * 0.5 && al <= maxAl && pe <= halfW + CFG.R) {
         if (o.inv > 0) continue;
+        if (!isOv && !hasLineOfSight(p.x, p.y, o.x, o.y, walls)) continue;
         hurt(S, j, dmg, ax * 5, ay * 5, true, i);
-        if (slowTicks > 0) {
-          o.slow = Math.max(o.slow ?? 0, slowTicks);
-          o.slowMul = Math.min(o.slowMul && (o.slow ?? 0) > 0 ? o.slowMul : 1, slowMul);
-        }
         hitSet.add(j);
         primaryHits.push(j);
       }
@@ -1141,14 +1232,10 @@ function cast(
           const o = S.players[j];
           if (!o || o.hp <= 0 || o.burrow > 0 || o.inv > 0) continue;
           const cd = Math.hypot(o.x - src.x, o.y - src.y);
-          if (cd <= chainRange) {
+          if (cd <= chainRange && (isOv || hasLineOfSight(src.x, src.y, o.x, o.y, walls))) {
             const cx = cd > 0 ? (o.x - src.x) / cd : ax;
             const cy = cd > 0 ? (o.y - src.y) / cd : ay;
             hurt(S, j, chainDmg, cx * 4, cy * 4, true, i);
-            if (slowTicks > 0) {
-              o.slow = Math.max(o.slow ?? 0, slowTicks);
-              o.slowMul = Math.min(o.slowMul && (o.slow ?? 0) > 0 ? o.slowMul : 1, slowMul);
-            }
             hitSet.add(j);
             chains.push([src.x, src.y, o.x, o.y]);
           }
@@ -1162,7 +1249,7 @@ function cast(
         const dy = c.y - p.y;
         const al = dx * ax + dy * ay;
         const pe = Math.abs(dx * ay - dy * ax);
-        if (al >= 0 && al <= range + 14 && pe <= halfW + 14) {
+        if (al >= 0 && al <= effectiveRange + 14 && pe <= halfW + 14) {
           damageCrate(S, c, B.pack5.s1CrateDmg, i);
         }
       }
@@ -1186,6 +1273,68 @@ function cast(
     p.elec = 100;
     p.cd.s1 = Math.min(p.cd.s1, Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul)));
     S.ev.push({ t: 'ov', x: p.x, y: p.y, i });
+  } else if (key === 19) {
+    // グラシア S1: 氷槍連射 (fan spread of piercing-free frost lances with slow)
+    const count = Math.max(1, Math.round(B.pack6.s1Count));
+    const spread = B.pack6.s1Spread;
+    const baseAng = Math.atan2(ay, ax);
+    const mid = (count - 1) / 2;
+    for (let k = 0; k < count; k++) {
+      const a = baseAng + (k - mid) * spread;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      S.shots.push({
+        id: S.nextEid++,
+        x: p.x + dx * 18,
+        y: p.y + dy * 18,
+        vx: dx * B.pack6.s1Spd,
+        vy: dy * B.pack6.s1Spd,
+        o: i,
+        dmg: B.pack6.s1Dmg * mul(p),
+        life: B.pack6.s1Life,
+        r: B.pack6.s1Radius,
+        dot: 0,
+        crateDmg: B.pack6.s1CrateDmg,
+        knock: B.pack6.s1Knock,
+        kind: 'ice',
+        slowTicks: B.pack6.s1SlowTicks,
+        slowMul: B.pack6.s1SlowMul,
+      });
+    }
+    S.ev.push({ t: 'shot', x: p.x + ax * 16, y: p.y + ay * 16, i, dot: 0 });
+  } else if (key === 20) {
+    // グラシア S2: 氷盾 (damage reduction + heal + shatter pulse)
+    const R = S.rules ?? DEFAULT_ROOM_SETTINGS;
+    const maxHp = Math.max(1, Math.round(B.common.hp * R.hpMul));
+    p.iceShieldT = B.pack6.s2Dur;
+    if (B.pack6.s2Heal > 0) {
+      p.hp = Math.min(maxHp, p.hp + B.pack6.s2Heal);
+    }
+    S.ev.push({ t: 'iceShield', x: p.x, y: p.y, i, mode: 'start' });
+  } else if (key === 21) {
+    // グラシア ULT: ブリザード (slowing DoT blizzard field)
+    const power = ap > 0 ? Math.max(0.05, Math.min(1, ap)) : 0.6;
+    const minDist = B.pack6.ultMinDist;
+    const span = Math.max(20, B.pack6.ultMaxDist - minDist);
+    const dist = minDist + power * span;
+    const bx = Math.max(24, Math.min(CFG.W - 24, p.x + ax * dist));
+    const by = Math.max(24, Math.min(CFG.H - 24, p.y + ay * dist));
+    if (!S.blizzards) S.blizzards = [];
+    S.blizzards.push({
+      id: S.nextEid++,
+      x: bx,
+      y: by,
+      o: i,
+      t: 0,
+      maxT: B.pack6.ultDur,
+      r: B.pack6.ultRadius,
+      interval: B.pack6.ultInterval,
+      dmg: B.pack6.ultDmg * mul(p),
+      slowTicks: B.pack6.ultSlowTicks,
+      slowMul: B.pack6.ultSlowMul,
+      crateDmg: B.pack6.ultCrateDmg,
+    });
+    S.ev.push({ t: 'blizzard', x: bx, y: by, i, r: B.pack6.ultRadius });
   }
 }
 
@@ -1371,6 +1520,9 @@ export function predictLocalPlayerStep(
     p.ovT = (p.ovT ?? 0) - 1;
     p.elec = 100;
   }
+  if ((p.iceShieldT ?? 0) > 0) {
+    p.iceShieldT = (p.iceShieldT ?? 0) - 1;
+  }
   if (p.satC > 0) {
     p.satA += B.pack4.s1OrbitSpd;
     if (p.satFireCd > 0) p.satFireCd--;
@@ -1553,10 +1705,16 @@ export function predictLocalPlayerStep(
     }
   }
 
-  if (I.s2 && pkId !== 5 && p.cd.s2 <= 0) {
-    p.cd.s2 = s2Cd;
-    if (pkId === 4) {
-      p.swing = B.pack4.s2Dur;
+  if (I.s2 && pkId !== 5) {
+    if (pkId === 6 && (p.iceShieldT ?? 0) > 0) {
+      p.iceShieldT = 0;
+    } else if (p.cd.s2 <= 0) {
+      p.cd.s2 = s2Cd;
+      if (pkId === 4) {
+        p.swing = B.pack4.s2Dur;
+      } else if (pkId === 6) {
+        p.iceShieldT = B.pack6.s2Dur;
+      }
     }
   }
 
@@ -1619,7 +1777,12 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       p.ovT = (p.ovT ?? 0) - 1;
       p.elec = 100;
     }
-    if (p.satC > 0) {
+    if ((p.iceShieldT ?? 0) > 0) {
+      p.iceShieldT = (p.iceShieldT ?? 0) - 1;
+      if ((p.iceShieldT ?? 0) <= 0) {
+        triggerIceShatter(S, i);
+      }
+    }    if (p.satC > 0) {
       p.satA += B.pack4.s1OrbitSpd;
       if (p.satFireCd > 0) p.satFireCd--;
       if (!p.satHit) p.satHit = [0, 0, 0, 0];
@@ -1903,9 +2066,13 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         cast(S, i, pkId, 1, ax, ay, I.ap ?? 0.75);
       }
     }
-    if (I.s2 && pkId !== 5 && p.cd.s2 <= 0) {
-      p.cd.s2 = s2Cd;
-      cast(S, i, pkId, 2, ax, ay, I.ap ?? 0.75);
+    if (I.s2 && pkId !== 5) {
+      if (pkId === 6 && (p.iceShieldT ?? 0) > 0) {
+        triggerIceShatter(S, i);
+      } else if (p.cd.s2 <= 0) {
+        p.cd.s2 = s2Cd;
+        cast(S, i, pkId, 2, ax, ay, I.ap ?? 0.75);
+      }
     }
     if (I.ult && p.ult >= 100) {
       p.ult = 0;
@@ -1953,6 +2120,10 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         if (s.dot) {
           t.dot = B.pack2.s1DotTicks;
           t.dotBy = s.o;
+        }
+        if (s.slowTicks && s.slowTicks > 0 && s.slowMul !== undefined) {
+          t.slow = Math.max(t.slow ?? 0, s.slowTicks);
+          t.slowMul = Math.min(t.slowMul && (t.slow ?? 0) > 0 ? t.slowMul : 1, s.slowMul);
         }
         return false;
       }
@@ -2025,6 +2196,37 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       }
     }
     return bh.t < bh.maxT;
+  });
+
+  if (!S.blizzards) S.blizzards = [];
+  S.blizzards = S.blizzards.filter((bz) => {
+    bz.t++;
+    const tickDmg = bz.t % Math.max(1, bz.interval) === 1;
+    for (let j = 0; j < P.length; j++) {
+      if (!isEnemyIndex(bz.o, j, ts)) continue;
+      const en = P[j];
+      if (!en || en.hp <= 0 || en.burrow > 0) continue;
+      if (Math.hypot(en.x - bz.x, en.y - bz.y) <= bz.r + C.R) {
+        if (bz.slowTicks > 0) {
+          en.slow = Math.max(en.slow ?? 0, bz.slowTicks);
+          en.slowMul = Math.min(
+            en.slowMul && (en.slow ?? 0) > 0 ? en.slowMul : 1,
+            bz.slowMul
+          );
+        }
+        if (tickDmg && en.inv <= 0) {
+          hurt(S, j, bz.dmg, 0, 0, true, bz.o);
+        }
+      }
+    }
+    if (tickDmg && bz.crateDmg > 0) {
+      for (const c of S.crates) {
+        if (Math.hypot(c.x - bz.x, c.y - bz.y) <= bz.r + 14) {
+          damageCrate(S, c, bz.crateDmg, bz.o);
+        }
+      }
+    }
+    return bz.t < bz.maxT;
   });
 
   S.crates = S.crates.filter((c) => {
@@ -2247,7 +2449,7 @@ function isPointBlocked(x: number, y: number, sl: readonly Rect[]): boolean {
   return sl.some((r) => x > r[0] - pad && x < r[0] + r[2] + pad && y > r[1] - pad && y < r[1] + r[3] + pad);
 }
 
-function steerAroundWalls(
+export function steerAroundWalls(
   x: number,
   y: number,
   mx: number,
@@ -2431,6 +2633,8 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     want = isLowHp ? 175 : me.satC > 0 ? Math.max(46, B.pack4.s1OrbitRadius + 8) : 135;
   } else if (pk === 5) {
     want = isLowHp ? 250 : (me.ovT ?? 0) > 0 ? 205 : 225;
+  } else if (pk === 6) {
+    want = isLowHp ? 205 : (me.iceShieldT ?? 0) > 0 ? 95 : 170;
   } else {
     want = isLowHp ? 145 : 46;
   }
@@ -2642,9 +2846,8 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     }
   }
 
-  if (pk === 5 && me.cd.s1 <= 0 && !canSeeTarget && hasTargetPos && mem.lastSeenAge < 75) {
-    const isOv = (me.ovT ?? 0) > 0;
-    const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+  if (pk === 5 && (me.ovT ?? 0) > 0 && me.cd.s1 <= 0 && !canSeeTarget && hasTargetPos && mem.lastSeenAge < 75) {
+    const ecRange = B.pack5.s1Range * B.pack5.ultS1RangeMul;
     if (d <= ecRange * 0.92) {
       I.s1 = 1;
       return I;
@@ -2725,7 +2928,20 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     const ecRange = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
     if (me.ult >= 100 && d <= ecRange + 110) {
       I.ult = 1;
-    } else if (me.cd.s1 <= 0 && d <= ecRange * 0.96) {
+    } else if (me.cd.s1 <= 0 && d <= ecRange * 0.96 && (isOv || hasLineOfSight(me.x, me.y, f.x, f.y, arenaWalls))) {
+      I.s1 = 1;
+    }
+  } else if (pk === 6) {
+    const bzMin = B.pack6.ultMinDist;
+    const bzSpan = Math.max(20, B.pack6.ultMaxDist - bzMin);
+    if (me.ult >= 100 && d <= B.pack6.ultMaxDist + B.pack6.ultRadius * 0.4) {
+      I.ult = 1;
+      I.ap = Math.min(1, Math.max(0.05, (d - bzMin) / bzSpan));
+    } else if ((me.iceShieldT ?? 0) > 0 && d <= B.pack6.s2PulseRadius * 0.78 && (me.iceShieldT ?? 0) < 100) {
+      I.s2 = 1;
+    } else if (me.cd.s2 <= 0 && (isLowHp || d < 140)) {
+      I.s2 = 1;
+    } else if (me.cd.s1 <= 0 && d < B.pack6.s1Spd * B.pack6.s1Life * 0.92 && hasLineOfSight(me.x, me.y, f.x, f.y, arenaWalls)) {
       I.s1 = 1;
     }
   }

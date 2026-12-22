@@ -207,3 +207,49 @@ export function hasLineOfSight(
   }
   return true;
 }
+
+export function raycastWalls(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  maxDist: number,
+  walls: readonly WallRect[]
+): number {
+  let closest = maxDist;
+  for (const [rx, ry, rw, rh] of walls) {
+    let t0 = 0;
+    let t1 = closest;
+    const p = [-dx, dx, -dy, dy];
+    const q = [x - rx, rx + rw - x, y - ry, ry + rh - y];
+    let hit = true;
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) {
+        if (q[i] < 0) {
+          hit = false;
+          break;
+        }
+      } else {
+        const t = q[i] / p[i];
+        if (p[i] < 0) {
+          if (t > t1) {
+            hit = false;
+            break;
+          }
+          if (t > t0) t0 = t;
+        } else {
+          if (t < t0) {
+            hit = false;
+            break;
+          }
+          if (t < t1) t1 = t;
+        }
+      }
+    }
+    if (hit && t0 >= 0 && t0 < closest) {
+      closest = t0;
+    }
+  }
+  return closest;
+}
+

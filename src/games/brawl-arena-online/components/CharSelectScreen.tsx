@@ -18,6 +18,7 @@ import {
   formatRoomRulesParts,
   type ArenaId,
 } from '../shared/rules';
+import { isPackDisabled, type ArenaBalanceConfig } from '../shared/balance';
 import { CPU_DIFFICULTY_LABELS, PACKS, getTeamOf, type CpuDifficulty } from '../shared/sim';
 import type { RoomInfo, RoomPlayerInfo } from '../net/client';
 import { FighterArt } from './FighterArt';
@@ -28,6 +29,8 @@ interface CharSelectScreenProps {
   myRole: 'player' | 'spectator';
   playerIndex: number | null;
   myClientId: string | null;
+  balance?: ArenaBalanceConfig;
+  isAdmin?: boolean;
   noticeMsg: string | null;
   onSelectPack: (pack: number) => void;
   onToggleReady: (ready: boolean) => void;
@@ -47,6 +50,8 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
   myRole,
   playerIndex,
   myClientId,
+  balance,
+  isAdmin = false,
   noticeMsg,
   onSelectPack,
   onToggleReady,
@@ -111,6 +116,10 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
   const canStart = team0Count >= 1 && team1Count >= 1;
   const team0HasRoom = team0Count < ts;
   const team1HasRoom = team1Count < ts;
+  const visiblePacks = isAdmin
+    ? PACKS
+    : PACKS.filter((pk) => !isPackDisabled(balance, pk.id));
+  const allowedPackIds = visiblePacks.length > 0 ? visiblePacks.map((pk) => pk.id) : [0];
 
   const copyCode = async () => {
     try {
@@ -149,7 +158,7 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
           {isHost && onAddCpu ? (
             <button
               type="button"
-              onClick={() => onAddCpu(slotIdx, slotIdx % PACKS.length, 'normal')}
+              onClick={() => onAddCpu(slotIdx, allowedPackIds[slotIdx % allowedPackIds.length], 'normal')}
               className="px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3 h-3" />
@@ -203,7 +212,11 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-800/80">
               <button
                 type="button"
-                onClick={() => onUpdateCpu(slotIdx, { pack: (cpu.pack + 1) % PACKS.length })}
+                onClick={() => {
+                  const curIdx = allowedPackIds.indexOf(cpu.pack);
+                  const nextPack = allowedPackIds[(curIdx + 1) % allowedPackIds.length];
+                  onUpdateCpu(slotIdx, { pack: nextPack });
+                }}
                 className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -470,34 +483,52 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
           )}
 
           {(() => {
-            const activePack = PACKS[myPack] ?? PACKS[0];
+            const activePack =
+              visiblePacks.find((pk) => pk.id === myPack) ??
+              (isAdmin ? PACKS[myPack] : undefined) ??
+              visiblePacks[0] ??
+              PACKS[0];
+            const activeDisabled = isPackDisabled(balance, activePack.id);
             const disabled = myRole === 'spectator' || isReady;
             return (
               <div className="bg-[#131A26] border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-white">
-                    キャラ選択（{PACKS.length}体）
+                    キャラ選択（{visiblePacks.length}体）
                   </span>
                   <span className="text-[11px] text-slate-400 truncate">
                     選択中: <strong className="text-sky-300">{activePack.title}</strong>（{activePack.n}）
+                    {activeDisabled && isAdmin ? (
+                      <span className="ml-1.5 text-amber-400 font-bold">[非公開・実験]</span>
+                    ) : null}
                   </span>
                 </div>
 
                 <div className="overlay-scroll grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-[184px] overflow-y-auto pr-0.5">
-                  {PACKS.map((pk) => {
+                  {visiblePacks.map((pk) => {
                     const active = myRole === 'player' && myPack === pk.id;
+                    const pkDisabled = isPackDisabled(balance, pk.id);
                     return (
                       <button
                         key={pk.id}
                         type="button"
                         disabled={disabled}
                         onClick={() => onSelectPack(pk.id)}
-                        className={`rounded-lg px-2 py-2 border transition-colors flex flex-col items-center text-center gap-1 min-w-0 ${
+                        className={`relative rounded-lg px-2 py-2 border transition-colors flex flex-col items-center text-center gap-1 min-w-0 ${
                           active
-                            ? 'bg-[#1A2436] border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
-                            : 'bg-[#0B0F17] border-slate-800 hover:border-slate-600'
+                            ? pkDisabled
+                              ? 'bg-[#291F0F] border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.35)]'
+                              : 'bg-[#1A2436] border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
+                            : pkDisabled
+                              ? 'bg-[#17120A] border-amber-700/60 hover:border-amber-500'
+                              : 'bg-[#0B0F17] border-slate-800 hover:border-slate-600'
                         } ${disabled ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'}`}
                       >
+                        {pkDisabled && isAdmin && (
+                          <span className="absolute top-1 right-1 rounded bg-amber-500/20 border border-amber-400/60 px-1 py-0 text-[9px] font-bold text-amber-300 leading-tight">
+                            非公開
+                          </span>
+                        )}
                         <FighterArt packId={pk.id} size={34} />
                         <div className="w-full min-w-0">
                           <div className="text-xs font-extrabold text-white truncate">
@@ -520,6 +551,11 @@ export const CharSelectScreen: React.FC<CharSelectScreenProps> = ({
                         </span>
                         <span className="text-[11px] text-slate-300">{activePack.n}</span>
                         <span className="text-[10px] text-slate-500">· {activePack.role}</span>
+                        {activeDisabled && isAdmin && (
+                          <span className="text-[10px] font-bold text-amber-300">
+                            （一般非表示・管理者実験用）
+                          </span>
+                        )}
                       </div>
                       {activePack.passive && (
                         <div className="text-[11px] text-rose-300 truncate">

@@ -64,7 +64,7 @@ export interface LobbyStats {
 
 export type ServerSnapshot = Omit<
   SimState,
-  'seed' | 'nextEid' | 'ev' | 'balance' | 'rules' | 'crates' | 'items' | 'shots' | 'bombs' | 'decoys' | 'blackHoles'
+  'seed' | 'nextEid' | 'ev' | 'balance' | 'rules' | 'crates' | 'items' | 'shots' | 'bombs' | 'decoys' | 'blackHoles' | 'blizzards'
 > & {
   crates?: SimState['crates'];
   items?: SimState['items'];
@@ -72,6 +72,7 @@ export type ServerSnapshot = Omit<
   bombs?: SimState['bombs'];
   decoys?: SimState['decoys'];
   blackHoles?: SimState['blackHoles'];
+  blizzards?: SimState['blizzards'];
   ev?: SimEvent[];
   acks?: number[];
   inactiveSlots?: number[];
@@ -93,6 +94,7 @@ export type NetEvent =
     }
   | { type: 'disconnected' }
   | { type: 'arena:balance'; balance: ArenaBalanceConfig }
+  | { type: 'admin:status'; isAdmin: boolean }
   | { type: 'lobby:stats'; stats: LobbyStats }
   | { type: 'lobby:rooms'; rooms: PublicRoomSummary[] }
   | { type: 'lobby:chat_msg'; message: ChatMessage }
@@ -141,6 +143,7 @@ class GameSocketClient {
   private fallbackWelcomeData: Record<string, unknown> | null = null;
   private lastConnectedEvent: Extract<NetEvent, { type: 'connected' }> | null = null;
   private lastGameState: ServerSnapshot | null = null;
+  private authToken: string | null = null;
   public clientId: string | null = null;
 
   constructor() {
@@ -305,6 +308,10 @@ class GameSocketClient {
     };
     this.lastConnectedEvent = connectedEv;
     this.emit(connectedEv);
+
+    if (this.authToken) {
+      this.send({ type: 'auth:admin', idToken: this.authToken });
+    }
 
     if (!this.inRoom && this.queueArgs) {
       this.send({ type: 'queue:join', name: this.queueArgs.name, pack: this.queueArgs.pack });
@@ -531,6 +538,8 @@ class GameSocketClient {
           this.emit({ type: 'room:left' });
         } else if (data.type === 'arena:balance' && data.balance && typeof data.balance === 'object') {
           this.emit({ type: 'arena:balance', balance: data.balance });
+        } else if (data.type === 'admin:status') {
+          this.emit({ type: 'admin:status', isAdmin: Boolean(data.isAdmin) });
         } else if (data.type === 'lobby:stats') {
           this.emit({
             type: 'lobby:stats',
@@ -676,6 +685,13 @@ class GameSocketClient {
       } catch {
         // ignore send errors
       }
+    }
+  }
+
+  public setAuthToken(token: string | null): void {
+    this.authToken = token;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.send({ type: 'auth:admin', idToken: token });
     }
   }
 

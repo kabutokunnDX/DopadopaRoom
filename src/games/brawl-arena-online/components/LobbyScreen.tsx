@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   DoorOpen,
   Eye,
+  Brain,
 } from 'lucide-react';
 import {
   ARENA_META_LIST,
@@ -21,6 +22,7 @@ import {
   type ArenaId,
   type ArenaRoomSettings,
 } from '../shared/rules';
+import { isPackDisabled, type ArenaBalanceConfig } from '../shared/balance';
 import { CPU_DIFFICULTY_LABELS, PACKS, type CpuDifficulty } from '../shared/sim';
 import type { ChatMessage, LobbyStats, PublicRoomSummary } from '../net/client';
 import { FighterArt } from './FighterArt';
@@ -31,6 +33,8 @@ interface LobbyScreenProps {
   onChangeName: (name: string) => void;
   selectedPack: number;
   onSelectPack: (pack: number) => void;
+  balance?: ArenaBalanceConfig;
+  isAdmin?: boolean;
   stats: LobbyStats;
   publicRooms: PublicRoomSummary[];
   lobbyChat: ChatMessage[];
@@ -54,6 +58,7 @@ interface LobbyScreenProps {
   onJoinRoom: (code: string, asSpectator?: boolean) => void;
   onSendLobbyChat: (text: string) => void;
   onStartCpu: () => void;
+  onOpenAiLab?: () => void;
   onReconnect?: () => void;
   onExitRoomHub?: () => void;
 }
@@ -63,6 +68,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onChangeName,
   selectedPack,
   onSelectPack,
+  balance,
+  isAdmin = false,
   stats,
   publicRooms,
   lobbyChat,
@@ -86,6 +93,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onJoinRoom,
   onSendLobbyChat,
   onStartCpu,
+  onOpenAiLab,
   onReconnect,
   onExitRoomHub,
 }) => {
@@ -429,38 +437,68 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   CPUと練習マッチ（{roomSettings.teamSize === 2 ? '2vs2・' : ''}{CPU_DIFFICULTY_LABELS[cpuDifficulty]}）
                 </span>
               </button>
+              {onOpenAiLab && (
+                <button
+                  type="button"
+                  disabled={isQueueing}
+                  onClick={onOpenAiLab}
+                  className="w-full py-2.5 px-4 rounded-lg bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-600/50 text-emerald-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Brain className="w-4 h-4 text-emerald-400" />
+                  <span>AI進化学習ラボ（自己対戦・育成）</span>
+                </button>
+              )}
             </div>
           </div>
         </section>
 
         <section className="lg:col-span-7 flex flex-col gap-4">
           {(() => {
-            const activePack = PACKS[selectedPack] ?? PACKS[0];
+            const visiblePacks = isAdmin
+              ? PACKS
+              : PACKS.filter((pk) => !isPackDisabled(balance, pk.id));
+            const fallbackPack = visiblePacks[0] ?? PACKS[0];
+            const activePack =
+              visiblePacks.find((pk) => pk.id === selectedPack) ?? fallbackPack;
+            const activeDisabled = isPackDisabled(balance, activePack.id);
             return (
               <div className="bg-[#131A26] border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-white">
-                    使用キャラ選択（{PACKS.length}体）
+                    使用キャラ選択（{visiblePacks.length}体）
                   </span>
                   <span className="text-[11px] text-slate-400 truncate">
                     選択中: <strong className="text-sky-300">{activePack.title}</strong>（{activePack.n}）
+                    {activeDisabled && isAdmin ? (
+                      <span className="ml-1.5 text-amber-400 font-bold">[非公開・実験]</span>
+                    ) : null}
                   </span>
                 </div>
 
                 <div className="overlay-scroll grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-[184px] overflow-y-auto pr-0.5">
-                  {PACKS.map((pk) => {
-                    const active = selectedPack === pk.id;
+                  {visiblePacks.map((pk) => {
+                    const active = activePack.id === pk.id;
+                    const pkDisabled = isPackDisabled(balance, pk.id);
                     return (
                       <button
                         key={pk.id}
                         type="button"
                         onClick={() => onSelectPack(pk.id)}
-                        className={`rounded-lg px-2 py-2 border transition-colors cursor-pointer flex flex-col items-center text-center gap-1 min-w-0 ${
+                        className={`relative rounded-lg px-2 py-2 border transition-colors cursor-pointer flex flex-col items-center text-center gap-1 min-w-0 ${
                           active
-                            ? 'bg-[#1A2436] border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
-                            : 'bg-[#0B0F17] border-slate-800 hover:border-slate-600'
+                            ? pkDisabled
+                              ? 'bg-[#291F0F] border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.35)]'
+                              : 'bg-[#1A2436] border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
+                            : pkDisabled
+                              ? 'bg-[#17120A] border-amber-700/60 hover:border-amber-500'
+                              : 'bg-[#0B0F17] border-slate-800 hover:border-slate-600'
                         }`}
                       >
+                        {pkDisabled && isAdmin && (
+                          <span className="absolute top-1 right-1 rounded bg-amber-500/20 border border-amber-400/60 px-1 py-0 text-[9px] font-bold text-amber-300 leading-tight">
+                            非公開
+                          </span>
+                        )}
                         <FighterArt packId={pk.id} size={34} />
                         <div className="w-full min-w-0">
                           <div className="text-xs font-extrabold text-white truncate">
@@ -483,6 +521,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                         </span>
                         <span className="text-[11px] text-slate-300">{activePack.n}</span>
                         <span className="text-[10px] text-slate-500">· {activePack.role}</span>
+                        {activeDisabled && isAdmin && (
+                          <span className="text-[10px] font-bold text-amber-300">
+                            （一般非表示・管理者実験用）
+                          </span>
+                        )}
                       </div>
                       {activePack.passive && (
                         <div className="text-[11px] text-amber-300/95 truncate">

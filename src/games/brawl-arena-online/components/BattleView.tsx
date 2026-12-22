@@ -42,6 +42,7 @@ import {
 } from '../game/controlsConfig';
 import { audio } from '../game/audio';
 import { gameNet, type ChatMessage, type RoomInfo, type ServerSnapshot } from '../net/client';
+import { computeAiInput, type AiBrain } from '../ai/brain';
 import { ChatPanel } from './ChatPanel';
 
 interface BattleViewProps {
@@ -57,6 +58,7 @@ interface BattleViewProps {
   balance?: ArenaBalanceConfig;
   rules?: ArenaRoomSettings;
   cpuDifficulty?: CpuDifficulty;
+  customBrains?: Array<AiBrain | null>;
   controlsSettings: ControlsLayoutSettings;
   onToggleMute: () => void;
   onOpenControlsSettings: () => void;
@@ -187,6 +189,7 @@ function copyRemotePlayerState(
   dst.elec = b.elec ?? 100;
   dst.dcOn = b.dcOn ?? 0;
   dst.ovT = b.ovT ?? 0;
+  dst.iceShieldT = b.iceShieldT ?? 0;
   dst.atkT = b.atkT;
   dst.atkSide = b.atkSide;
   dst.rush = b.rush;
@@ -251,6 +254,11 @@ function toViewSim(S: SimState): SimState {
       x: CFG.W - bh.x,
       y: CFG.H - bh.y,
     })),
+    blizzards: (S.blizzards ?? []).map((bz) => ({
+      ...bz,
+      x: CFG.W - bz.x,
+      y: CFG.H - bz.y,
+    })),
   };
 }
 
@@ -269,6 +277,8 @@ function toViewEvent(e: SimEvent): SimEvent {
     case 'swing':
     case 'bh':
     case 'ov':
+    case 'iceShield':
+    case 'blizzard':
     case 'ult':
     case 'item':
       return { ...e, x: CFG.W - e.x, y: CFG.H - e.y };
@@ -312,6 +322,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   balance = DEFAULT_ARENA_BALANCE,
   rules = DEFAULT_ROOM_SETTINGS,
   cpuDifficulty = 'normal',
+  customBrains,
   controlsSettings,
   onToggleMute,
   onOpenControlsSettings,
@@ -319,6 +330,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onExitToLobby,
 }) => {
   const effectiveLocalIdx = isSpectator ? -1 : localIndex;
+  const customBrainsRef = useRef<Array<AiBrain | null> | undefined>(customBrains);
+  customBrainsRef.current = customBrains;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simRef = useRef<SimState>(null as unknown as SimState);
   if (simRef.current === null) {
@@ -489,6 +502,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         cur.bombs = snap.bombs ?? [];
         cur.decoys = snap.decoys ?? [];
         cur.blackHoles = snap.blackHoles ?? [];
+        cur.blizzards = snap.blizzards ?? [];
         cur.players = snap.players.map((sp, idx) =>
           sp ? clonePlayerState(sp) : cur.players[idx] ? clonePlayerState(cur.players[idx]) : clonePlayerState(snap.players[0])
         );
@@ -662,11 +676,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
           acc -= 1000 / 60;
           const s = simRef.current;
           if (s.phase !== 'menu' && s.phase !== 'matchEnd') {
-            const frameInputs = s.players.map((_, idx) =>
-              idx === effectiveLocalIdx
-                ? input.sample(s, effectiveLocalIdx, rendererRef.current.cam)
-                : computeCpuInput(s, cpuMemsRef.current[idx], idx)
-            );
+            const brains = customBrainsRef.current;
+            const frameInputs = s.players.map((_, idx) => {
+              if (idx === effectiveLocalIdx) {
+                return input.sample(s, effectiveLocalIdx, rendererRef.current.cam);
+              }
+              const brain = brains?.[idx];
+              if (brain) {
+                return computeAiInput(s, brain, idx);
+              }
+              return computeCpuInput(s, cpuMemsRef.current[idx], idx);
+            });
             step(s, frameInputs);
             if (s.ev.length > 0) {
               rendererRef.current.processEvents(s.ev, effectiveLocalIdx, true, getTeamSize(s));
@@ -864,6 +884,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
               });
             }
 
+            const aBzs = first.snap.blizzards ?? [];
+            const bBzs = second.snap.blizzards ?? [];
+            if (bBzs.length === 0) {
+              s.blizzards = [];
+            } else {
+              const aMap = new Map<number, (typeof aBzs)[number]>();
+              for (let k = 0; k < aBzs.length; k++) aMap.set(aBzs[k].id, aBzs[k]);
+              s.blizzards = bBzs.map((bBz) => {
+                const aBz = aMap.get(bBz.id);
+                if (!aBz) return { ...bBz };
+                return {
+                  ...bBz,
+                  t: aBz.t + (bBz.t - aBz.t) * alpha,
+                };
+              });
+            }
+
             s.items = second.snap.items ?? [];
           } else {
             const latest = buf[buf.length - 1];
@@ -887,6 +924,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             s.bombs = (latest.snap.bombs ?? []).map((b) => ({ ...b }));
             s.decoys = (latest.snap.decoys ?? []).map((d) => ({ ...d }));
             s.blackHoles = (latest.snap.blackHoles ?? []).map((bh) => ({ ...bh }));
+            s.blizzards = (latest.snap.blizzards ?? []).map((bz) => ({ ...bz }));
             s.items = latest.snap.items ?? [];
           }
         }

@@ -8,10 +8,33 @@ import { attachBrawlArenaServer } from './src/server/brawlArenaWs.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 8080);
 const IS_PROD =
   process.env.NODE_ENV === 'production' ||
   process.env.npm_lifecycle_event === 'start';
+
+function getCliPort(): number | null {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if ((arg === '--port' || arg === '-p') && i + 1 < args.length) {
+      const n = Number(args[i + 1]);
+      if (Number.isInteger(n) && n > 0 && n < 65536) return n;
+    } else if (arg.startsWith('--port=')) {
+      const n = Number(arg.slice('--port='.length));
+      if (Number.isInteger(n) && n > 0 && n < 65536) return n;
+    }
+  }
+  return null;
+}
+
+const envPort = Number(process.env.PORT);
+const PORT =
+  getCliPort() ??
+  (IS_PROD
+    ? Number.isInteger(envPort) && envPort > 0 && envPort < 65536
+      ? envPort
+      : 8080
+    : 3000);
 
 function extractClientIp(req: express.Request): string {
   const xff = req.headers['x-forwarded-for'];
@@ -69,6 +92,31 @@ function injectSeoUrls(html: string, origin: string): string {
   if (!/rel=["']canonical["']/i.test(out) && out.includes('</head>')) {
     out = out.replace('</head>', `${extraTags}  </head>`);
   }
+
+  out = out.replace(
+    /(<script\s+type=["']application\/ld\+json["'][^>]*>)([\s\S]*?)(<\/script>)/i,
+    (match, openTag: string, body: string, closeTag: string) => {
+      try {
+        const parsed = JSON.parse(body);
+        const nodes = Array.isArray(parsed?.['@graph']) ? parsed['@graph'] : [parsed];
+        let changed = false;
+        for (const node of nodes) {
+          if (node && typeof node === 'object' && node['@type'] === 'WebSite' && !node.url) {
+            node.url = canonicalUrl;
+            changed = true;
+          }
+          if (node && typeof node === 'object' && node['@type'] === 'WebApplication' && !node.url) {
+            node.url = canonicalUrl;
+            changed = true;
+          }
+        }
+        if (!changed) return match;
+        return `${openTag}\n${JSON.stringify(parsed, null, 2)}\n    ${closeTag}`;
+      } catch {
+        return match;
+      }
+    }
+  );
   return out;
 }
 
@@ -169,7 +217,7 @@ async function startServer() {
     const vitePromise = import('vite')
       .then(({ createServer: createViteServer }) =>
         createViteServer({
-          server: { middlewareMode: true, hmr: false },
+          server: { middlewareMode: true, hmr: false, ws: false },
           appType: 'mpa',
         })
       )

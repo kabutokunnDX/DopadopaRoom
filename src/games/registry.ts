@@ -4,6 +4,7 @@ import { loadMinicraftRecordSummary } from './minicraft/MinicraftGame';
 import { loadBrawlArenaRecordSummary } from './brawl-arena-online/BrawlArenaGame';
 import { loadDopadopaRailDashRecordSummary } from './dopadopa-rail-dash/DopadopaRailDashGame';
 import { loadSerotoninCitiesRecordSummary } from './serotonin-cities/SerotoninCitiesGame';
+import { loadOrbitalAegisRecordSummary } from './orbital-aegis/OrbitalAegisGame';
 
 export type GameCategory = 'action' | 'shooter' | 'sandbox' | 'simulation' | 'online' | 'puzzle' | 'other';
 
@@ -157,6 +158,23 @@ export const GAMES_REGISTRY: GameCatalogEntry[] = [
     },
     getRecordSummary: loadSerotoninCitiesRecordSummary,
     loadComponent: () => import('./serotonin-cities/SerotoninCitiesGame'),
+  },
+  {
+    id: 'orbital-aegis',
+    title: 'Orbital Aegis',
+    category: 'shooter',
+    categoryLabel: '3D 宇宙シューティング',
+    perspective: '三人称',
+    devices: 'PC / スマホ',
+    description:
+      '巨大惑星軌道上で繰り広げる3D宇宙艦隊シューティング。迎撃機と砲艦を突破し、敵旗艦ドレッドノートを撃沈せよ。',
+    coverImage: '/src/assets/images/orbital_aegis_key_visual.jpg',
+    controls: {
+      pc: 'W/S 加減速 / A/D 旋回 / マウス照準・左クリック 射撃 / E・F・右クリック ミサイル / Shift・Q 加速 / T 自動追尾切替 / M ミュート / P・Esc 一時停止',
+      touch: '左スティック 3D旋回 / 右ボタン 射撃・ミサイル・加速',
+    },
+    getRecordSummary: loadOrbitalAegisRecordSummary,
+    loadComponent: () => import('./orbital-aegis/OrbitalAegisGame'),
   },
 ];
 

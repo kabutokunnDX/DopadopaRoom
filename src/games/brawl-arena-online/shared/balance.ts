@@ -132,8 +132,6 @@ export interface ArenaPack5Balance {
   s1Dmg: number;
   s1Range: number;
   s1Width: number;
-  s1SlowTicks: number;
-  s1SlowMul: number;
   s1ChainRange: number;
   s1ChainDmg: number;
   s1CrateDmg: number;
@@ -150,6 +148,40 @@ export interface ArenaPack5Balance {
   ultS2SpdMul: number;
 }
 
+export interface ArenaPack6Balance {
+  sp: number;
+  s1Cd: number;
+  s1Count: number;
+  s1Spread: number;
+  s1Dmg: number;
+  s1Spd: number;
+  s1Radius: number;
+  s1Life: number;
+  s1Knock: number;
+  s1SlowTicks: number;
+  s1SlowMul: number;
+  s1CrateDmg: number;
+  s2Cd: number;
+  s2Dur: number;
+  s2DmgCut: number;
+  s2Heal: number;
+  s2PulseDmg: number;
+  s2PulseRadius: number;
+  s2PulseKnock: number;
+  s2PulseSlowTicks: number;
+  s2PulseSlowMul: number;
+  s2CrateDmg: number;
+  ultMinDist: number;
+  ultMaxDist: number;
+  ultDur: number;
+  ultInterval: number;
+  ultDmg: number;
+  ultRadius: number;
+  ultSlowTicks: number;
+  ultSlowMul: number;
+  ultCrateDmg: number;
+}
+
 export interface ArenaBalanceConfig {
   common: ArenaCommonBalance;
   pack0: ArenaPack0Balance;
@@ -158,6 +190,8 @@ export interface ArenaBalanceConfig {
   pack3: ArenaPack3Balance;
   pack4: ArenaPack4Balance;
   pack5: ArenaPack5Balance;
+  pack6: ArenaPack6Balance;
+  disabledPacks: number[];
 }
 
 export interface BalanceRange {
@@ -175,6 +209,7 @@ export const ARENA_BALANCE_LIMITS: {
   pack3: Record<keyof ArenaPack3Balance, BalanceRange>;
   pack4: Record<keyof ArenaPack4Balance, BalanceRange>;
   pack5: Record<keyof ArenaPack5Balance, BalanceRange>;
+  pack6: Record<keyof ArenaPack6Balance, BalanceRange>;
 } = {
   common: {
     hp: { min: 30, max: 500, step: 5, integer: true },
@@ -304,8 +339,6 @@ export const ARENA_BALANCE_LIMITS: {
     s1Dmg: { min: 1, max: 100, step: 1, integer: true },
     s1Range: { min: 100, max: 900, step: 10, integer: true },
     s1Width: { min: 10, max: 140, step: 2, integer: true },
-    s1SlowTicks: { min: 0, max: 360, step: 10, integer: true },
-    s1SlowMul: { min: 0.2, max: 1, step: 0.05 },
     s1ChainRange: { min: 60, max: 600, step: 10, integer: true },
     s1ChainDmg: { min: 0, max: 100, step: 1, integer: true },
     s1CrateDmg: { min: 0, max: 10, step: 1, integer: true },
@@ -320,6 +353,39 @@ export const ARENA_BALANCE_LIMITS: {
     ultS1DmgMul: { min: 1, max: 2.5, step: 0.05 },
     ultS1CdMul: { min: 0.1, max: 1, step: 0.05 },
     ultS2SpdMul: { min: 1.1, max: 4, step: 0.05 },
+  },
+  pack6: {
+    sp: { min: 1, max: 6, step: 0.1 },
+    s1Cd: { min: 20, max: 600, step: 5, integer: true },
+    s1Count: { min: 1, max: 7, step: 1, integer: true },
+    s1Spread: { min: 0, max: 0.6, step: 0.02 },
+    s1Dmg: { min: 1, max: 60, step: 1, integer: true },
+    s1Spd: { min: 3, max: 20, step: 0.5 },
+    s1Radius: { min: 4, max: 24, step: 1, integer: true },
+    s1Life: { min: 15, max: 200, step: 5, integer: true },
+    s1Knock: { min: 0, max: 30, step: 1, integer: true },
+    s1SlowTicks: { min: 0, max: 240, step: 10, integer: true },
+    s1SlowMul: { min: 0.25, max: 1, step: 0.05 },
+    s1CrateDmg: { min: 0, max: 10, step: 1, integer: true },
+    s2Cd: { min: 20, max: 600, step: 5, integer: true },
+    s2Dur: { min: 30, max: 360, step: 10, integer: true },
+    s2DmgCut: { min: 0, max: 0.85, step: 0.05 },
+    s2Heal: { min: 0, max: 60, step: 2, integer: true },
+    s2PulseDmg: { min: 0, max: 80, step: 1, integer: true },
+    s2PulseRadius: { min: 40, max: 260, step: 5, integer: true },
+    s2PulseKnock: { min: 0, max: 40, step: 1, integer: true },
+    s2PulseSlowTicks: { min: 0, max: 300, step: 10, integer: true },
+    s2PulseSlowMul: { min: 0.25, max: 1, step: 0.05 },
+    s2CrateDmg: { min: 0, max: 10, step: 1, integer: true },
+    ultMinDist: { min: 0, max: 200, step: 5, integer: true },
+    ultMaxDist: { min: 80, max: 520, step: 5, integer: true },
+    ultDur: { min: 60, max: 600, step: 10, integer: true },
+    ultInterval: { min: 4, max: 60, step: 1, integer: true },
+    ultDmg: { min: 1, max: 50, step: 1, integer: true },
+    ultRadius: { min: 60, max: 340, step: 5, integer: true },
+    ultSlowTicks: { min: 10, max: 240, step: 10, integer: true },
+    ultSlowMul: { min: 0.2, max: 0.95, step: 0.05 },
+    ultCrateDmg: { min: 0, max: 10, step: 1, integer: true },
   },
 };
 
@@ -452,8 +518,6 @@ export const DEFAULT_ARENA_BALANCE: ArenaBalanceConfig = {
     s1Dmg: 16,
     s1Range: 340,
     s1Width: 26,
-    s1SlowTicks: 90,
-    s1SlowMul: 0.58,
     s1ChainRange: 260,
     s1ChainDmg: 12,
     s1CrateDmg: 2,
@@ -469,6 +533,40 @@ export const DEFAULT_ARENA_BALANCE: ArenaBalanceConfig = {
     ultS1CdMul: 0.35,
     ultS2SpdMul: 1.8,
   },
+  pack6: {
+    sp: 2.5,
+    s1Cd: 150,
+    s1Count: 3,
+    s1Spread: 0.18,
+    s1Dmg: 7,
+    s1Spd: 9.0,
+    s1Radius: 8,
+    s1Life: 48,
+    s1Knock: 5,
+    s1SlowTicks: 70,
+    s1SlowMul: 0.65,
+    s1CrateDmg: 1,
+    s2Cd: 240,
+    s2Dur: 150,
+    s2DmgCut: 0.55,
+    s2Heal: 12,
+    s2PulseDmg: 14,
+    s2PulseRadius: 118,
+    s2PulseKnock: 16,
+    s2PulseSlowTicks: 110,
+    s2PulseSlowMul: 0.55,
+    s2CrateDmg: 2,
+    ultMinDist: 30,
+    ultMaxDist: 250,
+    ultDur: 270,
+    ultInterval: 18,
+    ultDmg: 5,
+    ultRadius: 155,
+    ultSlowTicks: 40,
+    ultSlowMul: 0.48,
+    ultCrateDmg: 1,
+  },
+  disabledPacks: [],
 };
 
 function clampVal(raw: unknown, fallback: number, r: BalanceRange): number {
@@ -547,7 +645,46 @@ export function sanitizeArenaBalance(raw: unknown): ArenaBalanceConfig {
     DEFAULT_ARENA_BALANCE.pack5,
     ARENA_BALANCE_LIMITS.pack5
   );
-  return { common, pack0, pack1, pack2, pack3, pack4, pack5 };
+  const pack6 = sanitizeSection(
+    src.pack6,
+    DEFAULT_ARENA_BALANCE.pack6,
+    ARENA_BALANCE_LIMITS.pack6
+  );
+  if (pack6.ultMaxDist < pack6.ultMinDist + 20) {
+    pack6.ultMaxDist = Math.min(
+      ARENA_BALANCE_LIMITS.pack6.ultMaxDist.max,
+      pack6.ultMinDist + 20
+    );
+  }
+  const rawDisabled = Array.isArray(src.disabledPacks) ? src.disabledPacks : [];
+  const disabledSet = new Set<number>();
+  for (const item of rawDisabled) {
+    const n = typeof item === 'number' ? item : Number(item);
+    if (Number.isInteger(n) && n >= 0 && n <= 6) {
+      disabledSet.add(n);
+    }
+  }
+  // Never allow locking out all 7 characters at once.
+  if (disabledSet.size >= 7) {
+    disabledSet.delete(0);
+  }
+  const disabledPacks = Array.from(disabledSet).sort((a, b) => a - b);
+  return { common, pack0, pack1, pack2, pack3, pack4, pack5, pack6, disabledPacks };
+}
+
+export function isPackDisabled(bal: ArenaBalanceConfig | undefined | null, packId: number): boolean {
+  if (!bal || !Array.isArray(bal.disabledPacks)) return false;
+  return bal.disabledPacks.includes(packId);
+}
+
+export function getFirstEnabledPack(
+  bal: ArenaBalanceConfig | undefined | null,
+  totalPacks = 7
+): number {
+  for (let i = 0; i < totalPacks; i++) {
+    if (!isPackDisabled(bal, i)) return i;
+  }
+  return 0;
 }
 
 export function cloneArenaBalance(bal?: ArenaBalanceConfig | null): ArenaBalanceConfig {

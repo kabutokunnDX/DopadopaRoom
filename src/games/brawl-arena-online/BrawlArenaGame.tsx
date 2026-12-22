@@ -5,15 +5,22 @@ import { CharSelectScreen } from './components/CharSelectScreen';
 import { BattleView } from './components/BattleView';
 import { ControlsSettingsModal } from './components/ControlsSettingsModal';
 import { RoomSettingsModal } from './components/RoomSettingsModal';
+import { AiLabScreen } from './components/AiLabScreen';
+import type { AiBrain } from './ai/brain';
 import {
   ARENA_CONTROLS_STORAGE_KEY,
   loadControlsSettings,
   saveControlsSettings,
   type ControlsLayoutSettings,
 } from './game/controlsConfig';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../../lib/firebase';
 import { subscribeArenaBalance } from '../../lib/arenaBalance';
 import {
   DEFAULT_ARENA_BALANCE,
+  getFirstEnabledPack,
+  isPackDisabled,
   sanitizeArenaBalance,
   type ArenaBalanceConfig,
 } from './shared/balance';
@@ -32,11 +39,12 @@ import {
 } from './net/client';
 import { audio } from './game/audio';
 
-type ScreenMode = 'lobby' | 'select' | 'battle_online' | 'battle_cpu';
+type ScreenMode = 'lobby' | 'select' | 'battle_online' | 'battle_cpu' | 'ai_lab' | 'battle_ai';
 
 export const ARENA_NAME_STORAGE_KEY = 'arena_name';
 export const ARENA_ROOM_RULES_STORAGE_KEY = 'arena_room_rules';
 export const ARENA_CPU_DIFFICULTY_STORAGE_KEY = 'arena_cpu_difficulty';
+const BOOTSTRAPPED_ADMIN_EMAIL = 'danieru.hakka@gmail.com';
 
 function loadCpuDifficulty(): CpuDifficulty {
   try {
@@ -127,6 +135,13 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
   const [balance, setBalance] = useState<ArenaBalanceConfig>(() =>
     sanitizeArenaBalance(DEFAULT_ARENA_BALANCE)
   );
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [aiMatch, setAiMatch] = useState<{
+    brains: Array<AiBrain | null>;
+    packs: number[];
+    names: string[];
+    isSpectator: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const unsubBal = subscribeArenaBalance((rec) => {
@@ -134,6 +149,46 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
     });
     return unsubBal;
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      if (cancelled) return;
+      if (!user) {
+        setIsAdmin(false);
+        gameNet.setAuthToken(null);
+        return;
+      }
+      try {
+        const token = await user.getIdToken();
+        if (cancelled) return;
+        gameNet.setAuthToken(token);
+        if (user.email === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
+          setIsAdmin(true);
+          return;
+        }
+        const snap = await getDoc(doc(db, 'admins', user.uid));
+        if (!cancelled) {
+          setIsAdmin(snap.exists());
+        }
+      } catch {
+        if (!cancelled) {
+          setIsAdmin(false);
+          gameNet.setAuthToken(null);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubAuth();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin && isPackDisabled(balance, selectedPack)) {
+      setSelectedPack(getFirstEnabledPack(balance, PACKS.length));
+    }
+  }, [isAdmin, balance, selectedPack]);
 
   useEffect(() => {
     const unsub = gameNet.subscribe((ev) => {
@@ -179,6 +234,8 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
         setErrorMsg('サーバーとの接続が切断されました。再接続しています...');
       } else if (ev.type === 'arena:balance') {
         setBalance(sanitizeArenaBalance(ev.balance));
+      } else if (ev.type === 'admin:status') {
+        setIsAdmin(ev.isAdmin);
       } else if (ev.type === 'lobby:stats') {
         setConnected(true);
         setStats(ev.stats);
@@ -353,15 +410,17 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
   const handleStartCpu = () => {
     audio.unlock();
     audio.click();
+    const pool = isAdmin
+      ? PACKS.map((pk) => pk.id)
+      : PACKS.filter((pk) => !isPackDisabled(balance, pk.id)).map((pk) => pk.id);
+    const pick = () => (pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : 0);
+    const myPick = !isAdmin && isPackDisabled(balance, selectedPack)
+      ? getFirstEnabledPack(balance, PACKS.length)
+      : selectedPack;
     if (roomSettings.teamSize === 2) {
-      setCpuPacks([
-        selectedPack,
-        Math.floor(Math.random() * PACKS.length),
-        Math.floor(Math.random() * PACKS.length),
-        Math.floor(Math.random() * PACKS.length),
-      ]);
+      setCpuPacks([myPick, pick(), pick(), pick()]);
     } else {
-      setCpuPacks([selectedPack, Math.floor(Math.random() * PACKS.length)]);
+      setCpuPacks([myPick, pick()]);
     }
     setScreen('battle_cpu');
   };
@@ -399,6 +458,8 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
           myRole={myRole}
           playerIndex={playerIndex}
           myClientId={myClientId}
+          balance={balance}
+          isAdmin={isAdmin}
           noticeMsg={noticeMsg}
           onSelectPack={(pk) => {
             audio.click();
@@ -510,6 +571,73 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
       );
     }
 
+    if (screen === 'ai_lab') {
+      return (
+        <AiLabScreen
+          initialPack={selectedPack}
+          balance={balance}
+          rules={roomSettings}
+          onFightBrain={(brain, aiPackId) => {
+            audio.unlock();
+            audio.click();
+            const aiLabel = `学習AI(G${brain.generation})`;
+            setAiMatch({
+              brains: [null, brain],
+              packs: [selectedPack, aiPackId],
+              names: [playerName || 'あなた', aiLabel],
+              isSpectator: false,
+            });
+            setScreen('battle_ai');
+          }}
+          onSpectateBrain={(brain, aiPackId, mirror) => {
+            audio.unlock();
+            audio.click();
+            const enemyPack = mirror ? aiPackId : Math.floor(Math.random() * PACKS.length);
+            const aiLabel = `学習AI(G${brain.generation})`;
+            setAiMatch({
+              brains: mirror ? [brain, brain] : [brain, null],
+              packs: [aiPackId, enemyPack],
+              names: mirror ? [`${aiLabel} A`, `${aiLabel} B`] : [aiLabel, `CPU(${PACKS[enemyPack]?.title ?? ''})`],
+              isSpectator: true,
+            });
+            setScreen('battle_ai');
+          }}
+          onBack={() => {
+            audio.click();
+            setScreen('lobby');
+          }}
+        />
+      );
+    }
+
+    if (screen === 'battle_ai' && aiMatch) {
+      return (
+        <BattleView
+          mode="cpu"
+          localIndex={aiMatch.isSpectator ? -1 : 0}
+          isSpectator={aiMatch.isSpectator}
+          playerNames={aiMatch.names}
+          initialPacks={aiMatch.packs}
+          room={null}
+          myClientId={null}
+          rtt={null}
+          muted={muted}
+          balance={balance}
+          rules={{ ...roomSettings, teamSize: 1 }}
+          cpuDifficulty={cpuDifficulty}
+          customBrains={aiMatch.brains}
+          controlsSettings={controlsSettings}
+          onToggleMute={handleToggleMute}
+          onOpenControlsSettings={handleOpenControls}
+          onSendChat={() => {}}
+          onExitToLobby={() => {
+            audio.click();
+            setScreen('ai_lab');
+          }}
+        />
+      );
+    }
+
     if (screen === 'battle_cpu') {
       const is2v2 = roomSettings.teamSize === 2;
       return (
@@ -544,6 +672,8 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
         playerName={playerName}
         onChangeName={handleChangeName}
         selectedPack={selectedPack}
+        balance={balance}
+        isAdmin={isAdmin}
         onSelectPack={(pk) => {
           audio.click();
           setSelectedPack(pk);
@@ -578,6 +708,11 @@ export default function BrawlArenaGame({ onExit }: GameComponentProps) {
         onJoinRoom={handleJoinRoom}
         onSendLobbyChat={handleSendLobbyChat}
         onStartCpu={handleStartCpu}
+        onOpenAiLab={() => {
+          audio.unlock();
+          audio.click();
+          setScreen('ai_lab');
+        }}
         onReconnect={() => {
           audio.click();
           gameNet.reconnectNow();

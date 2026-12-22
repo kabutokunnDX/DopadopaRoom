@@ -1,5 +1,5 @@
 import { DEFAULT_ARENA_BALANCE } from '../shared/balance';
-import { DEFAULT_ROOM_SETTINGS, hasLineOfSight, type ArenaId } from '../shared/rules';
+import { DEFAULT_ROOM_SETTINGS, hasLineOfSight, raycastWalls, type ArenaId } from '../shared/rules';
 import {
   CFG,
   PACKS,
@@ -85,6 +85,7 @@ const GUIDE: Record<
   3: { s1: { c: 32 }, s2: { c: 90 }, ult: { c: 38 } },
   4: { s1: { c: 44 }, s2: { c: 28 }, ult: { c: 34 } },
   5: { s1: { len: 340, w: 26 }, s2: { c: 28 }, ult: { c: 38 } },
+  6: { s1: { r: 300, a: 0.28 }, s2: { c: 96 }, ult: { c: 118 } },
 };
 
 const SHARED_BUTTON_IMGS: Partial<Record<ActionButtonId, HTMLImageElement>> = {};
@@ -580,6 +581,66 @@ export class ArenaRenderer {
             glow: true,
           });
         }
+      } else if (e.t === 'iceShield') {
+        if (playAudio) audio.punch();
+        const isShatter = e.mode === 'shatter';
+        if (isShatter) this.shake = Math.max(this.shake, 5.2);
+        this.particles.push({
+          ring: isShatter ? e.r ?? 96 : 44,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: isShatter ? 18 : 14,
+          maxLife: isShatter ? 18 : 14,
+          size: isShatter ? 4 : 3,
+          c: '#67e8f9',
+        });
+        const count = isShatter ? 16 : 9;
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+          const sp = (isShatter ? 3.2 : 1.5) + Math.random() * 2.8;
+          this.particles.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: isShatter ? 18 : 14,
+            maxLife: isShatter ? 18 : 14,
+            size: isShatter ? 4 : 3,
+            c: i % 2 === 0 ? '#ecfeff' : '#22d3ee',
+            glow: true,
+          });
+        }
+      } else if (e.t === 'blizzard') {
+        if (playAudio) audio.wind();
+        this.shake = Math.max(this.shake, 5.5);
+        this.particles.push({
+          ring: e.r,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: 22,
+          maxLife: 22,
+          size: 4,
+          c: '#22d3ee',
+        });
+        for (let i = 0; i < 18; i++) {
+          const a = (Math.PI * 2 * i) / 18 + Math.random() * 0.25;
+          const sp = 2.0 + Math.random() * 4.2;
+          this.particles.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 20,
+            maxLife: 20,
+            size: 3.6,
+            c: i % 3 === 0 ? '#ecfeff' : i % 2 === 0 ? '#67e8f9' : '#0891b2',
+            glow: true,
+          });
+        }
       } else if (e.t === 'ult') {
         if (playAudio) audio.ult();
         this.shake = 7;
@@ -731,6 +792,7 @@ export class ArenaRenderer {
     }
     this.drawDecoys(g, S, localIdx);
     this.drawBlackHoles(g, S, localIdx);
+    this.drawBlizzards(g, S, localIdx);
     this.drawUltEffects(g, S, localIdx);
 
     for (let i = 0; i < S.players.length; i++) {
@@ -1290,7 +1352,10 @@ export class ArenaRenderer {
         g.stroke();
       } else if (pkn === 5 && item.b === 's1') {
         const isOv = (me.ovT ?? 0) > 0;
-        const len = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+        const maxLen = B.pack5.s1Range * (isOv ? B.pack5.ultS1RangeMul : 1);
+        const len = isOv
+          ? maxLen
+          : raycastWalls(me.x, me.y, Math.cos(ang), Math.sin(ang), maxLen, getArenaWalls(S.rules?.arenaId));
         const w = B.pack5.s1Width * (isOv ? B.pack5.ultS1WidthMul : 1);
         g.save();
         g.rotate(ang);
@@ -1322,6 +1387,49 @@ export class ArenaRenderer {
         g.strokeStyle = 'rgba(254, 240, 138, 0.95)';
         g.beginPath();
         g.arc(0, 0, CFG.R + 26, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      } else if (pkn === 6 && item.b === 's1') {
+        const len = B.pack6.s1Spd * B.pack6.s1Life;
+        const count = Math.max(1, Math.round(B.pack6.s1Count));
+        const spread = B.pack6.s1Spread;
+        const halfW = Math.max(4, B.pack6.s1Radius);
+        g.fillStyle = 'rgba(103, 232, 249, 0.16)';
+        g.strokeStyle = 'rgba(165, 243, 252, 0.85)';
+        for (let k = 0; k < count; k++) {
+          const off = count === 1 ? 0 : (k - (count - 1) / 2) * spread;
+          g.save();
+          g.rotate(ang + off);
+          g.fillRect(0, -halfW, len, halfW * 2);
+          g.strokeRect(0, -halfW, len, halfW * 2);
+          g.restore();
+        }
+      } else if (pkn === 6 && item.b === 's2') {
+        g.fillStyle = 'rgba(34, 211, 238, 0.16)';
+        g.strokeStyle = 'rgba(165, 243, 252, 0.88)';
+        g.beginPath();
+        g.arc(0, 0, B.pack6.s2PulseRadius, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      } else if (pkn === 6 && item.b === 'ult') {
+        const enemyDist = nearest?.dist;
+        const minDist = B.pack6.ultMinDist;
+        const span = Math.max(20, B.pack6.ultMaxDist - minDist);
+        const ap = item.q ? input.slidePower(item.q, enemyDist, minDist, span) : 0.65;
+        const dist = minDist + ap * span;
+        const tx = Math.max(24, Math.min(CFG.W - 24, me.x + Math.cos(ang) * dist)) - me.x;
+        const ty = Math.max(24, Math.min(CFG.H - 24, me.y + Math.sin(ang) * dist)) - me.y;
+        g.strokeStyle = 'rgba(103, 232, 249, 0.82)';
+        g.setLineDash([6, 5]);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(tx, ty);
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(8, 145, 178, 0.2)';
+        g.strokeStyle = 'rgba(165, 243, 252, 0.85)';
+        g.beginPath();
+        g.arc(tx, ty, B.pack6.ultRadius, 0, Math.PI * 2);
         g.fill();
         g.stroke();
       } else if (G.c) {
@@ -1691,6 +1799,74 @@ export class ArenaRenderer {
       };
       drawSparkFist(-10.5, leftExtend);
       drawSparkFist(10.5, rightExtend);
+    } else if (packId === 6) {
+      // Rotating hexagonal frost halo behind fighter
+      g.save();
+      g.rotate(tick * 0.045);
+      g.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI * 2) / 6;
+        const r = CFG.R + 6.5;
+        if (k === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath();
+      g.stroke();
+      g.restore();
+
+      // Cryo knight body
+      g.fillStyle = pk.c;
+      g.beginPath();
+      g.arc(0, 0, CFG.R - 1, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#cffafe';
+      g.lineWidth = 2;
+      g.stroke();
+
+      // Diamond ice crest visor
+      g.fillStyle = '#164e63';
+      g.beginPath();
+      g.moveTo(0, -10);
+      g.lineTo(8, 0);
+      g.lineTo(0, 10);
+      g.lineTo(-8, 0);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#ecfeff';
+      g.beginPath();
+      g.moveTo(3, -5);
+      g.lineTo(8.5, 0);
+      g.lineTo(3, 5);
+      g.lineTo(-1, 0);
+      g.closePath();
+      g.fill();
+
+      // Left crystal lance + right ice buckler
+      g.fillStyle = '#67e8f9';
+      g.beginPath();
+      g.moveTo(8 + leftExtend, -14.5);
+      g.lineTo(22 + leftExtend, -10);
+      g.lineTo(8 + leftExtend, -5.5);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = '#ecfeff';
+      g.lineWidth = 1.4;
+      g.stroke();
+
+      g.fillStyle = '#a5f3fc';
+      g.beginPath();
+      g.moveTo(8 + rightExtend, 5.5);
+      g.lineTo(15 + rightExtend, 4.5);
+      g.lineTo(18 + rightExtend, 10.5);
+      g.lineTo(15 + rightExtend, 16);
+      g.lineTo(8 + rightExtend, 14.5);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = '#ecfeff';
+      g.lineWidth = 1.4;
+      g.stroke();
     } else {
       g.fillStyle = '#451a03';
       g.beginPath();
@@ -1838,9 +2014,27 @@ export class ArenaRenderer {
           }
           g.restore();
         }
+        if ((p.iceShieldT ?? 0) > 0) {
+          g.save();
+          g.rotate(-S.tick * 0.08);
+          const sr = CFG.R + 9 + Math.sin(S.tick * 0.25) * 1.2;
+          g.fillStyle = 'rgba(34, 211, 238, 0.16)';
+          g.strokeStyle = 'rgba(165, 243, 252, 0.92)';
+          g.lineWidth = 2.4;
+          g.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ha = (k * Math.PI * 2) / 6;
+            if (k === 0) g.moveTo(Math.cos(ha) * sr, Math.sin(ha) * sr);
+            else g.lineTo(Math.cos(ha) * sr, Math.sin(ha) * sr);
+          }
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.restore();
+        }
         if ((p.slow ?? 0) > 0) {
           g.save();
-          g.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+          g.strokeStyle = 'rgba(103, 232, 249, 0.85)';
           g.lineWidth = 1.8;
           g.setLineDash([3, 3]);
           g.beginPath();
@@ -1890,6 +2084,7 @@ export class ArenaRenderer {
       if (p.swing > 0) tags.push('加速');
       if ((p.ovT ?? 0) > 0) tags.push('OV');
       else if ((p.dcOn ?? 0) > 0) tags.push('放電');
+      if ((p.iceShieldT ?? 0) > 0) tags.push('氷盾');
       if ((p.slow ?? 0) > 0) tags.push('減速');
       if (p.dot > 0) tags.push('毒');
       if (p.boost > 0) tags.push('強化');
@@ -2023,6 +2218,63 @@ export class ArenaRenderer {
     }
   }
 
+  private drawBlizzards(g: CanvasRenderingContext2D, S: SimState, localIdx: number): void {
+    const list = S.blizzards ?? [];
+    for (const bz of list) {
+      const isFriendly = this.isFriendlyOwner(S, localIdx, bz.o);
+      const fadeIn = Math.min(1, (bz.t + 1) / 10);
+      const fadeOut = Math.min(1, Math.max(0, (bz.maxT - bz.t) / 12));
+      const scale = Math.max(0.25, Math.min(fadeIn, fadeOut));
+      const r = bz.r * scale;
+
+      g.save();
+      g.translate(bz.x, bz.y);
+
+      const grad = g.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+      grad.addColorStop(0, isFriendly ? 'rgba(165, 243, 252, 0.34)' : 'rgba(251, 113, 133, 0.28)');
+      grad.addColorStop(0.65, isFriendly ? 'rgba(8, 145, 178, 0.22)' : 'rgba(225, 29, 72, 0.18)');
+      grad.addColorStop(1, 'rgba(8, 145, 178, 0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.fill();
+
+      g.save();
+      g.rotate(S.tick * 0.05);
+      g.strokeStyle = isFriendly ? 'rgba(103, 232, 249, 0.72)' : 'rgba(253, 164, 175, 0.72)';
+      g.lineWidth = 2;
+      g.setLineDash([10, 8]);
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+
+      for (let k = 0; k < 6; k++) {
+        const sa = (k * Math.PI * 2) / 6;
+        g.strokeStyle = 'rgba(236, 254, 255, 0.55)';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(0, 0, r * (0.35 + (k % 3) * 0.2), sa, sa + 0.85);
+        g.stroke();
+      }
+      g.restore();
+
+      // Drifting snow flakes
+      for (let k = 0; k < 10; k++) {
+        const ang = S.tick * 0.08 + k * 0.628;
+        const dist = ((k * 37 + S.tick * 1.4) % Math.max(20, r * 0.92));
+        const fx = Math.cos(ang) * dist;
+        const fy = Math.sin(ang) * dist;
+        g.fillStyle = isFriendly ? '#ecfeff' : '#ffe4e6';
+        g.beginPath();
+        g.arc(fx, fy, 2.2, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      g.restore();
+    }
+  }
+
   private drawShots(g: CanvasRenderingContext2D, S: SimState, localIdx: number): void {
     for (const s of S.shots) {
       const isFriendly = this.isFriendlyOwner(S, localIdx, s.o);
@@ -2059,6 +2311,33 @@ export class ArenaRenderer {
         g.beginPath();
         g.arc(0, 0, Math.max(2.2, s.r * 0.36), 0, Math.PI * 2);
         g.fill();
+        g.restore();
+        continue;
+      }
+      if (s.kind === 'ice') {
+        const ang = Math.atan2(s.vy, s.vx);
+        g.strokeStyle = isFriendly ? 'rgba(34, 211, 238, 0.42)' : 'rgba(244, 63, 94, 0.42)';
+        g.lineWidth = s.r * 1.1;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(s.x, s.y);
+        g.lineTo(s.x - s.vx * 2.6, s.y - s.vy * 2.6);
+        g.stroke();
+
+        g.save();
+        g.translate(s.x, s.y);
+        g.rotate(ang);
+        g.fillStyle = isFriendly ? '#67e8f9' : '#fda4af';
+        g.beginPath();
+        g.moveTo(s.r * 1.65, 0);
+        g.lineTo(-s.r * 0.2, -s.r * 0.78);
+        g.lineTo(-s.r * 1.35, 0);
+        g.lineTo(-s.r * 0.2, s.r * 0.78);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = '#ecfeff';
+        g.lineWidth = 1.4;
+        g.stroke();
         g.restore();
         continue;
       }
@@ -2393,9 +2672,11 @@ export class ArenaRenderer {
               ? B.pack3.s1Cd
               : pkId === 4
                 ? B.pack4.s1Cd
-                : (me.ovT ?? 0) > 0
-                  ? Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul))
-                  : B.pack5.s1Cd;
+                : pkId === 6
+                  ? B.pack6.s1Cd
+                  : (me.ovT ?? 0) > 0
+                    ? Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul))
+                    : B.pack5.s1Cd;
     const s2MaxCd =
       pkId === 0
         ? B.pack0.s2Cd
@@ -2407,7 +2688,9 @@ export class ArenaRenderer {
               ? B.pack3.s2Cd
               : pkId === 4
                 ? B.pack4.s2Cd
-                : B.pack5.s2Cd;
+                : pkId === 6
+                  ? B.pack6.s2Cd
+                  : B.pack5.s2Cd;
     const dodgeMaxCd = B.common.dodgeCd;
 
     const settings = input.getControlsSettings();

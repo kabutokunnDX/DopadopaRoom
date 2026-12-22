@@ -1,0 +1,22 @@
+{
+  "name": "DopadopaRoom",
+  "short_name": "DopadopaRoom",
+  "description": "登録・インストール不要で遊べる無料オリジナルWebゲームポータル",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0e12",
+  "theme_color": "#0b0e12",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

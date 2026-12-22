@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { RefreshCw, RotateCcw, Save, Sliders } from 'lucide-react';
+import { Eye, EyeOff, RefreshCw, RotateCcw, Save, Sliders } from 'lucide-react';
 import {
   ARENA_BALANCE_LIMITS,
   DEFAULT_ARENA_BALANCE,
   type ArenaBalanceConfig,
   type BalanceRange,
 } from '../games/brawl-arena-online/shared/balance';
+import { PACKS } from '../games/brawl-arena-online/shared/sim';
 
 interface ArenaBalanceTabProps {
   draft: ArenaBalanceConfig;
@@ -20,7 +21,7 @@ interface ArenaBalanceTabProps {
   onReloadFromDb: () => void;
 }
 
-type SectionKey = keyof ArenaBalanceConfig;
+type SectionKey = Exclude<keyof ArenaBalanceConfig, 'disabledPacks'>;
 
 interface FieldMeta {
   key: string;
@@ -189,15 +190,13 @@ const SECTION_META: Array<{
   {
     id: 'pack5',
     title: 'ボルト（雷撃術士）',
-    subtitle: '黄色ベース・ElectricChain(壁貫通/連鎖)・Discharge(電気ゲージ)・OverVoltage',
+    subtitle: '黄色ベース・ElectricChain(ULT中壁貫通/連鎖)・Discharge(電気ゲージ)・OverVoltage',
     fields: [
       { key: 'sp', label: '移動速度' },
       { key: 's1Cd', label: 'S1 EC クールダウン', unit: 'F' },
       { key: 's1Dmg', label: 'S1 EC ダメージ' },
       { key: 's1Range', label: 'S1 EC 射程', unit: 'px' },
       { key: 's1Width', label: 'S1 EC 判定幅', unit: 'px' },
-      { key: 's1SlowTicks', label: 'S1 EC 減速時間', unit: 'F' },
-      { key: 's1SlowMul', label: 'S1 EC 減速倍率' },
       { key: 's1ChainRange', label: 'S1 EC 連鎖距離(2v2)', unit: 'px' },
       { key: 's1ChainDmg', label: 'S1 EC 連鎖ダメージ' },
       { key: 's1CrateDmg', label: 'S1 EC 木箱ダメージ' },
@@ -212,6 +211,44 @@ const SECTION_META: Array<{
       { key: 'ultS1DmgMul', label: 'ULT S1 ダメージ倍率' },
       { key: 'ultS1CdMul', label: 'ULT S1 CT倍率' },
       { key: 'ultS2SpdMul', label: 'ULT S2 移動速度倍率' },
+    ],
+  },
+  {
+    id: 'pack6',
+    title: 'グラシア（氷晶騎士）',
+    subtitle: '水色ベース・氷槍連射(扇状鈍足)・氷盾(軽減/回復/爆破)・ブリザード',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 氷槍連射 CD', unit: 'F' },
+      { key: 's1Count', label: 'S1 発射本数' },
+      { key: 's1Spread', label: 'S1 拡散角度', unit: 'rad' },
+      { key: 's1Dmg', label: 'S1 1本ダメージ' },
+      { key: 's1Spd', label: 'S1 弾速' },
+      { key: 's1Radius', label: 'S1 判定半径', unit: 'px' },
+      { key: 's1Life', label: 'S1 飛翔寿命', unit: 'F' },
+      { key: 's1Knock', label: 'S1 ノックバック' },
+      { key: 's1SlowTicks', label: 'S1 鈍足時間', unit: 'F' },
+      { key: 's1SlowMul', label: 'S1 鈍足倍率' },
+      { key: 's1CrateDmg', label: 'S1 木箱ダメージ' },
+      { key: 's2Cd', label: 'S2 氷盾 CD', unit: 'F' },
+      { key: 's2Dur', label: 'S2 氷盾持続', unit: 'F' },
+      { key: 's2DmgCut', label: 'S2 被ダメ軽減率' },
+      { key: 's2Heal', label: 'S2 展開時回復量' },
+      { key: 's2PulseDmg', label: 'S2 爆破ダメージ' },
+      { key: 's2PulseRadius', label: 'S2 爆破半径', unit: 'px' },
+      { key: 's2PulseKnock', label: 'S2 爆破ノックバック' },
+      { key: 's2PulseSlowTicks', label: 'S2 爆破鈍足時間', unit: 'F' },
+      { key: 's2PulseSlowMul', label: 'S2 爆破鈍足倍率' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultMinDist', label: 'ULT 最短設置距離', unit: 'px' },
+      { key: 'ultMaxDist', label: 'ULT 最大設置距離', unit: 'px' },
+      { key: 'ultDur', label: 'ULT 持続フレーム', unit: 'F' },
+      { key: 'ultInterval', label: 'ULT ヒット間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT 1ヒットダメージ' },
+      { key: 'ultRadius', label: 'ULT 吹雪半径', unit: 'px' },
+      { key: 'ultSlowTicks', label: 'ULT 鈍足時間', unit: 'F' },
+      { key: 'ultSlowMul', label: 'ULT 鈍足倍率' },
+      { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
     ],
   },
 ];
@@ -349,6 +386,9 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
     if (draft.pack4.ultMaxDist < draft.pack4.ultMinDist + 20) {
       issues.push('エクリプス「ULT 最大設置距離」（最短設置距離 + 20 以上）');
     }
+    if (draft.pack6.ultMaxDist < draft.pack6.ultMinDist + 20) {
+      issues.push('グラシア「ULT 最大設置距離」（最短設置距離 + 20 以上）');
+    }
 
     if (issues.length > 0) {
       const preview = issues.slice(0, 4).join('、');
@@ -433,6 +473,80 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
           {notice}
         </div>
       )}
+
+      <div className="border border-zinc-800 bg-zinc-950 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+          <div>
+            <h3 className="text-sm font-bold text-white">キャラ公開 / 無効化（非表示）設定</h3>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              無効化したキャラは一般プレイヤーに表示・選択されません（管理者は実験プレイのため引き続き選択可能）。
+            </p>
+          </div>
+          <span className="font-mono text-xs text-zinc-400">
+            公開中 {PACKS.length - (draft.disabledPacks?.length ?? 0)} / {PACKS.length}体
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          {PACKS.map((pk) => {
+            const disabledList = draft.disabledPacks ?? [];
+            const isDisabled = disabledList.includes(pk.id);
+            const savedDisabled = (savedConfig.disabledPacks ?? []).includes(pk.id);
+            const isDirtyFlag = isDisabled !== savedDisabled;
+            const isLastEnabled = !isDisabled && disabledList.length >= PACKS.length - 1;
+            const togglePack = () => {
+              if (isLastEnabled) {
+                setValidationError('最低1体は公開状態にする必要があります。');
+                return;
+              }
+              setValidationError(null);
+              const next = isDisabled
+                ? disabledList.filter((id) => id !== pk.id)
+                : [...disabledList, pk.id].sort((a, b) => a - b);
+              onChange({
+                ...draft,
+                disabledPacks: next,
+              });
+            };
+            return (
+              <button
+                key={pk.id}
+                type="button"
+                onClick={togglePack}
+                title={
+                  isLastEnabled
+                    ? '最低1体は公開する必要があります'
+                    : isDisabled
+                      ? 'クリックして一般公開に戻す'
+                      : 'クリックして無効化（非表示）にする'
+                }
+                className={`flex cursor-pointer flex-col items-start gap-1 border px-2.5 py-2 text-left transition ${
+                  isDisabled
+                    ? 'border-rose-700/70 bg-rose-950/35 text-rose-200 hover:border-rose-500'
+                    : isDirtyFlag
+                      ? 'border-amber-500/70 bg-amber-950/25 text-amber-100'
+                      : 'border-emerald-800/60 bg-emerald-950/20 text-zinc-100 hover:border-emerald-500/60'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span className="truncate text-xs font-bold">{pk.title}</span>
+                  {isDisabled ? (
+                    <EyeOff className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  )}
+                </div>
+                <div className="text-[10px] font-semibold">
+                  {isDisabled ? (
+                    <span className="text-rose-300">非表示（管理者のみ）</span>
+                  ) : (
+                    <span className="text-emerald-300">公開中</span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {SECTION_META.map((sec) => {
