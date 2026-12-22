@@ -305,10 +305,10 @@ export const PACKS: readonly CharacterPack[] = [
     role: '氷結・制御型',
     c: '#0891b2',
     accent: '#67e8f9',
-    sp: 2.5,
+    sp: 2.6,
     passive: '氷結反射：氷盾展開中は被ダメージを大幅軽減し、終了時に周囲へ氷結パルスを放つ',
-    s1: { n: '氷槍連射', cd: 150, d: '狙った方向へ3本の氷の槍を扇状に発射し、命中時にダメージと鈍足を与える' },
-    s2: { n: '氷盾', cd: 240, d: '一定時間ダメージ軽減＋微回復の氷盾を展開。再入力または終了時に周囲を氷結爆破' },
+    s1: { n: '氷槍連射', cd: 105, d: '狙った方向へ3本の氷の槍を扇状に発射し、命中時にダメージと鈍足を与える' },
+    s2: { n: '氷盾', cd: 200, d: '一定時間ダメージ軽減＋微回復の氷盾を展開。再入力または終了時に周囲を氷結爆破' },
     u: { n: 'ブリザード', d: '指定した地点に吹雪エリアを発生させ、範囲内の敵に継続ダメージと強い鈍足を与える' },
   },
 ];
@@ -799,7 +799,8 @@ function hurt(
   kx: number,
   ky: number,
   ns = false,
-  attackerIdx = -1
+  attackerIdx = -1,
+  isUlt = false
 ): void {
   const p = S.players[i];
   if (!p || p.inv > 0 || p.hp <= 0) return;
@@ -814,12 +815,16 @@ function hurt(
   p.kx += kx;
   p.ky += ky;
   if (!ns) p.stun = Math.max(p.stun, 6);
-  const ultMul = S.rules?.ultChargeMul ?? 1;
-  p.ult = Math.min(100, p.ult + CFG.GAIN.hurt * ultMul);
+  const ultMul = isUlt ? 0 : (S.rules?.ultChargeMul ?? 1);
+  if (ultMul > 0) {
+    p.ult = Math.min(100, p.ult + CFG.GAIN.hurt * ultMul);
+  }
   const resolvedAttacker = attackerIdx >= 0 ? attackerIdx : 1 - i;
   const o = S.players[resolvedAttacker];
   if (o) {
-    o.ult = Math.min(100, o.ult + CFG.GAIN.hit * ultMul);
+    if (ultMul > 0) {
+      o.ult = Math.min(100, o.ult + CFG.GAIN.hit * ultMul);
+    }
     o.dmgDealt += actual;
     if (
       wasAlive &&
@@ -1217,7 +1222,7 @@ function cast(
       if (al >= -CFG.R * 0.5 && al <= maxAl && pe <= halfW + CFG.R) {
         if (o.inv > 0) continue;
         if (!isOv && !hasLineOfSight(p.x, p.y, o.x, o.y, walls)) continue;
-        hurt(S, j, dmg, ax * 5, ay * 5, true, i);
+        hurt(S, j, dmg, ax * 5, ay * 5, true, i, isOv);
         hitSet.add(j);
         primaryHits.push(j);
       }
@@ -1235,7 +1240,7 @@ function cast(
           if (cd <= chainRange && (isOv || hasLineOfSight(src.x, src.y, o.x, o.y, walls))) {
             const cx = cd > 0 ? (o.x - src.x) / cd : ax;
             const cy = cd > 0 ? (o.y - src.y) / cd : ay;
-            hurt(S, j, chainDmg, cx * 4, cy * 4, true, i);
+            hurt(S, j, chainDmg, cx * 4, cy * 4, true, i, isOv);
             hitSet.add(j);
             chains.push([src.x, src.y, o.x, o.y]);
           }
@@ -1366,7 +1371,8 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
             rx * B.pack3.ultKnock,
             ry * B.pack3.ultKnock,
             true,
-            i
+            i,
+            true
           );
         }
       }
@@ -1405,7 +1411,8 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
             p.ux * B.pack0.ultKnock,
             p.uy * B.pack0.ultKnock,
             true,
-            i
+            i,
+            true
           );
         }
       }
@@ -1442,7 +1449,8 @@ function ultTick(S: SimState, i: number, mx = 0, my = 0): void {
           p.ux * B.pack1.ultKnock,
           p.uy * B.pack1.ultKnock,
           true,
-          i
+          i,
+          true
         );
       }
     }
@@ -2185,7 +2193,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       }
       const afterD = Math.hypot(bh.x - en.x, bh.y - en.y);
       if (tickDmg && afterD <= bh.coreR + C.R) {
-        hurt(S, j, bh.dmg, 0, 0, true, bh.o);
+        hurt(S, j, bh.dmg, 0, 0, true, bh.o, true);
       }
     }
     if (tickDmg && bh.crateDmg > 0) {
@@ -2215,7 +2223,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
           );
         }
         if (tickDmg && en.inv <= 0) {
-          hurt(S, j, bz.dmg, 0, 0, true, bz.o);
+          hurt(S, j, bz.dmg, 0, 0, true, bz.o, true);
         }
       }
     }

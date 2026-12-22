@@ -512,12 +512,16 @@ export class InputController {
     const bombSpan = Math.max(20, bal.pack1.s2MaxDist - minBombDist);
     const minBhDist = bal.pack4.ultMinDist;
     const bhSpan = Math.max(20, bal.pack4.ultMaxDist - minBhDist);
+    const minBzDist = bal.pack6.ultMinDist;
+    const bzSpan = Math.max(20, bal.pack6.ultMaxDist - minBzDist);
 
     if (ap === null && this.pend.autoTarget && me && nearest) {
       if (this.pend.autoTarget === 's2' && pkId === 1) {
         ap = Math.max(0.05, Math.min(1, (nearest.dist - minBombDist) / bombSpan));
       } else if (this.pend.autoTarget === 'ult' && pkId === 4) {
         ap = Math.max(0.05, Math.min(1, (nearest.dist - minBhDist) / bhSpan));
+      } else if (this.pend.autoTarget === 'ult' && pkId === 6) {
+        ap = Math.max(0.05, Math.min(1, (nearest.dist - minBzDist) / bzSpan));
       }
     }
 
@@ -534,6 +538,8 @@ export class InputController {
           ap = Math.max(0.05, Math.min(1, (dist - minBombDist) / bombSpan));
         } else if (this.pend.ult && pkId === 4) {
           ap = Math.max(0.05, Math.min(1, (dist - minBhDist) / bhSpan));
+        } else if (this.pend.ult && pkId === 6) {
+          ap = Math.max(0.05, Math.min(1, (dist - minBzDist) / bzSpan));
         } else if (dist > 4) {
           ap = Math.max(0.05, Math.min(1, dist / 320));
         }
@@ -545,7 +551,7 @@ export class InputController {
       I.ax = aim[0];
       I.ay = aim[1];
     }
-    I.ap = ap ?? (this.pend.s2 || (this.pend.ult && pkId === 4) ? 0.65 : 0.75);
+    I.ap = ap ?? (this.pend.s2 || (this.pend.ult && (pkId === 4 || pkId === 6)) ? 0.65 : 0.75);
 
     I.s1 = this.pend.s1 | 0;
     I.s2 = pkId === 5 ? (this.keys.KeyE || touchS2Held ? 1 : 0) : this.pend.s2 | 0;
