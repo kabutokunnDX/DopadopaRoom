@@ -4,6 +4,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { attachBrawlArenaServer } from './src/server/brawlArenaWs.ts';
+import { attachFpsDuelServer } from './src/server/fpsDuelWs.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -196,18 +197,34 @@ async function startServer() {
     next();
   });
 
-  app.get('/healthz', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
-    res.json({ ok: true, service: 'brawl-arena-ws' });
-  });
-
   app.get('/api/client-ip', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     res.json({ ip: extractClientIp(req) });
   });
 
   const server = http.createServer(app);
-  attachBrawlArenaServer(server, app);
+  const brawlArena = attachBrawlArenaServer(server, app);
+  const fpsDuel = attachFpsDuelServer(app);
+
+  app.get('/healthz', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.json({
+      ok: true,
+      services: ['brawl-arena-ws', 'fps-duel-ws'],
+      fps: fpsDuel.getStats(),
+    });
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname === '/ws') {
+      brawlArena.handleUpgrade(req, socket, head);
+    } else if (pathname === '/ws/fps') {
+      fpsDuel.handleUpgrade(req, socket, head);
+    } else {
+      socket.destroy();
+    }
+  });
 
   if (!IS_PROD) {
     if (!process.env.DISABLE_HMR) {
@@ -273,9 +290,11 @@ async function startServer() {
       app.get('/', (_req, res) => {
         res.json({
           ok: true,
-          service: 'brawl-arena-ws',
-          ws: '/ws',
-          health: '/api/arena/health',
+          service: 'dopadoparoom-ws',
+          services: {
+            brawlArena: { ws: '/ws', health: '/api/arena/health' },
+            fpsDuel: { ws: '/ws/fps', health: '/api/fps/health' },
+          },
         });
       });
     } else {
@@ -298,6 +317,7 @@ async function startServer() {
   });
 
   const shutdown = () => {
+    fpsDuel.close();
     server.close(() => {
       process.exit(0);
     });

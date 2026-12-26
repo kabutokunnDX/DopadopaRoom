@@ -284,7 +284,17 @@ async function verifyAdminRequest(
   return verifyAdminToken(authHeader.slice('Bearer '.length));
 }
 
-export function attachBrawlArenaServer(server: http.Server, app: express.Express): void {
+export function attachBrawlArenaServer(
+  server: http.Server,
+  app: express.Express
+): {
+  handleUpgrade: (
+    req: http.IncomingMessage,
+    socket: import('stream').Duplex,
+    head: Buffer
+  ) => void;
+} {
+  void server;
   let startedAtMs = Date.now();
   let stoppedAtMs: number | null = null;
   let serverRunning = true;
@@ -1722,21 +1732,20 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
   }, 16);
   simTimer.unref();
 
-  server.on('upgrade', (req, socket, head) => {
-    const pathname = (req.url || '').split('?')[0];
-    if (pathname === '/ws') {
-      if (!serverRunning) {
-        socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
-        socket.destroy();
-        return;
-      }
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req);
-      });
-    } else {
+  const handleUpgrade = (
+    req: http.IncomingMessage,
+    socket: import('stream').Duplex,
+    head: Buffer
+  ): void => {
+    if (!serverRunning) {
+      socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
       socket.destroy();
+      return;
     }
-  });
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  };
 
   app.post('/api/arena/balance/reload', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
@@ -1897,4 +1906,6 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       ts: Date.now(),
     });
   });
+
+  return { handleUpgrade };
 }

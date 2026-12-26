@@ -171,3 +171,44 @@
   transform: scale(0.97);
 }
 
+/* 1v1 FPS Duel scoped styles */
+.fps-duel-root {
+  --fps-sand: #efe3c8;
+  --fps-sand-dim: #c9bca0;
+  --fps-amber: #e8a33d;
+  --fps-amber-deep: #c97f1d;
+  --fps-slate: rgba(24, 31, 30, 0.94);
+  --fps-slate-solid: #181f1e;
+  --fps-surface: #283331;
+  --fps-red: #c9432f;
+  background: #141817;
+  color: var(--fps-sand);
+  font-family: "Barlow Semi Condensed", "Noto Sans JP", sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.fps-duel-root input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fps-hurt-vignette {
+  pointer-events: none;
+  box-shadow: inset 0 0 130px var(--fps-red);
+}
+
+.fps-low-hp-vignette {
+  pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(175, 40, 24, 0.55);
+}
+
+.fps-hud-shadow {
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+.fps-range {
+  accent-color: var(--fps-amber);
+}

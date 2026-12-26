@@ -5,6 +5,7 @@ import { loadBrawlArenaRecordSummary } from './brawl-arena-online/BrawlArenaGame
 import { loadDopadopaRailDashRecordSummary } from './dopadopa-rail-dash/DopadopaRailDashGame';
 import { loadSerotoninCitiesRecordSummary } from './serotonin-cities/SerotoninCitiesGame';
 import { loadOrbitalAegisRecordSummary } from './orbital-aegis/OrbitalAegisGame';
+import { loadFpsDuelRecordSummary } from './fps-duel/FpsDuelGame';
 
 export type GameCategory = 'action' | 'shooter' | 'sandbox' | 'simulation' | 'online' | 'puzzle' | 'other';
 
@@ -175,6 +176,23 @@ export const GAMES_REGISTRY: GameCatalogEntry[] = [
     },
     getRecordSummary: loadOrbitalAegisRecordSummary,
     loadComponent: () => import('./orbital-aegis/OrbitalAegisGame'),
+  },
+  {
+    id: 'fps-duel',
+    title: '1v1 FPS デュエル',
+    category: 'online',
+    categoryLabel: '3D オンラインFPS',
+    perspective: '一人称',
+    devices: 'PC / スマホ',
+    description:
+      '砂漠の廃墟アリーナで繰り広げる高速1対1のタクティカルFPS。ライフル・ピストル・ナイフを駆使し、CPU戦からクイックマッチ・招待コード対戦まで即プレイ可能。',
+    coverImage: '/src/assets/images/fps_duel_key_visual_1798267454344.jpg',
+    controls: {
+      pc: 'WASD 移動 / マウス視点 / 左クリック 射撃 / 右クリック ADS / Space ジャンプ / Shift 走り / C しゃがみ / R リロード / 1-3 武器切替 / Esc 一時停止',
+      touch: '左スティック移動 / 右ドラッグ視点 / 射撃・ADS・ジャンプ・リロード・武器切替ボタン',
+    },
+    getRecordSummary: loadFpsDuelRecordSummary,
+    loadComponent: () => import('./fps-duel/FpsDuelGame'),
   },
 ];
 

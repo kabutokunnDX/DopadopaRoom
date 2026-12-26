@@ -11,6 +11,7 @@ RUN printf '{"name":"dopadoparoom-ws","private":true,"type":"module"}\n' > packa
 COPY server.ts tsconfig.json firebase-applet-config.json ./
 COPY src/server ./src/server
 COPY src/games/brawl-arena-online/shared ./src/games/brawl-arena-online/shared
+COPY src/games/fps-duel/shared ./src/games/fps-duel/shared
 
 ENV NODE_ENV=production
 ENV PORT=8080

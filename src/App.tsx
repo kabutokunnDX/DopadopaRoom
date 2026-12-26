@@ -50,7 +50,12 @@ function readGameIdFromHash(): string | null {
     return findGameById(match[1]) ? match[1] : null;
   }
   try {
-    const roomParam = new URLSearchParams(window.location.search).get('room');
+    const params = new URLSearchParams(window.location.search);
+    const fpsRoomParam = params.get('fpsRoom');
+    if (fpsRoomParam && fpsRoomParam.trim().length >= 4 && findGameById('fps-duel')) {
+      return 'fps-duel';
+    }
+    const roomParam = params.get('room');
     if (roomParam && roomParam.trim().length >= 4 && findGameById('brawl-arena-online')) {
       return 'brawl-arena-online';
     }
