@@ -184,6 +184,29 @@ class SoundEngine {
     this.tone(540, 1680, 0.26, 'triangle', 0.07);
   }
 
+  public ricochet(): void {
+    this.tone(620, 1180, 0.09, 'triangle', 0.07);
+    this.tone(920, 540, 0.07, 'sine', 0.04);
+  }
+
+  public mine(mode: 'place' | 'boom'): void {
+    if (mode === 'place') {
+      this.tone(420, 260, 0.09, 'square', 0.05);
+    } else {
+      this.tone(165, 42, 0.24, 'sawtooth', 0.13);
+      this.tone(95, 36, 0.18, 'triangle', 0.09);
+    }
+  }
+
+  public turret(mode: 'deploy' | 'destroy'): void {
+    if (mode === 'deploy') {
+      this.tone(300, 620, 0.12, 'triangle', 0.08);
+      setTimeout(() => this.tone(620, 920, 0.14, 'sine', 0.07), 80);
+    } else {
+      this.tone(240, 65, 0.2, 'sawtooth', 0.09);
+    }
+  }
+
   public ult(): void {
     this.tone(330, 880, 0.24, 'triangle', 0.1);
   }

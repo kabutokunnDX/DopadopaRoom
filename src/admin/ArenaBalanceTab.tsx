@@ -251,6 +251,44 @@ const SECTION_META: Array<{
       { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
     ],
   },
+  {
+    id: 'pack7',
+    title: 'クロック（翠械工匠）',
+    subtitle: '翠緑ベース・リコシェット(壁反射強化)・地雷トラップ(気絶)・オートタレット',
+    fields: [
+      { key: 'sp', label: '移動速度' },
+      { key: 's1Cd', label: 'S1 リコシェット CD', unit: 'F' },
+      { key: 's1Dmg', label: 'S1 初期ダメージ' },
+      { key: 's1BounceDmgBonus', label: 'S1 反射ごと威力増加' },
+      { key: 's1Spd', label: 'S1 弾速' },
+      { key: 's1Radius', label: 'S1 判定半径', unit: 'px' },
+      { key: 's1Life', label: 'S1 飛翔寿命', unit: 'F' },
+      { key: 's1Bounces', label: 'S1 最大反射回数' },
+      { key: 's1Knock', label: 'S1 ノックバック' },
+      { key: 's1CrateDmg', label: 'S1 木箱ダメージ' },
+      { key: 's2Cd', label: 'S2 地雷 CD', unit: 'F' },
+      { key: 's2Offset', label: 'S2 設置距離', unit: 'px' },
+      { key: 's2ArmTicks', label: 'S2 起動時間', unit: 'F' },
+      { key: 's2Dur', label: 'S2 持続時間', unit: 'F' },
+      { key: 's2TrigRadius', label: 'S2 反応半径', unit: 'px' },
+      { key: 's2BlastRadius', label: 'S2 爆発半径', unit: 'px' },
+      { key: 's2Dmg', label: 'S2 爆発ダメージ' },
+      { key: 's2Knock', label: 'S2 ノックバック' },
+      { key: 's2Stun', label: 'S2 気絶時間', unit: 'F' },
+      { key: 's2MaxCount', label: 'S2 最大同時設置数' },
+      { key: 's2CrateDmg', label: 'S2 木箱ダメージ' },
+      { key: 'ultMinDist', label: 'ULT 最短設置距離', unit: 'px' },
+      { key: 'ultMaxDist', label: 'ULT 最大設置距離', unit: 'px' },
+      { key: 'ultHp', label: 'ULT タレットHP' },
+      { key: 'ultDur', label: 'ULT 持続フレーム', unit: 'F' },
+      { key: 'ultRange', label: 'ULT 射程', unit: 'px' },
+      { key: 'ultFireInterval', label: 'ULT 発射間隔', unit: 'F' },
+      { key: 'ultDmg', label: 'ULT 弾ダメージ' },
+      { key: 'ultShotSpd', label: 'ULT 弾速' },
+      { key: 'ultShotLife', label: 'ULT 弾寿命', unit: 'F' },
+      { key: 'ultCrateDmg', label: 'ULT 木箱ダメージ' },
+    ],
+  },
 ];
 
 function formatTime(ms: number): string {
@@ -389,6 +427,9 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
     if (draft.pack6.ultMaxDist < draft.pack6.ultMinDist + 20) {
       issues.push('グラシア「ULT 最大設置距離」（最短設置距離 + 20 以上）');
     }
+    if (draft.pack7.ultMaxDist < draft.pack7.ultMinDist + 20) {
+      issues.push('クロック「ULT 最大設置距離」（最短設置距離 + 20 以上）');
+    }
 
     if (issues.length > 0) {
       const preview = issues.slice(0, 4).join('、');
@@ -486,7 +527,7 @@ export const ArenaBalanceTab: React.FC<ArenaBalanceTabProps> = ({
             公開中 {PACKS.length - (draft.disabledPacks?.length ?? 0)} / {PACKS.length}体
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-4">
           {PACKS.map((pk) => {
             const disabledList = draft.disabledPacks ?? [];
             const isDisabled = disabledList.includes(pk.id);

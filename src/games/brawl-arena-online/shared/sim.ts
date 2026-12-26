@@ -311,6 +311,19 @@ export const PACKS: readonly CharacterPack[] = [
     s2: { n: '氷盾', cd: 200, d: '一定時間ダメージ軽減＋微回復の氷盾を展開。再入力または終了時に周囲を氷結爆破' },
     u: { n: 'ブリザード', d: '指定した地点に吹雪エリアを発生させ、範囲内の敵に継続ダメージと強い鈍足を与える' },
   },
+  {
+    id: 7,
+    n: '翠械工匠',
+    title: 'クロック',
+    role: '設置・反射型',
+    c: '#059669',
+    accent: '#34d399',
+    sp: 2.7,
+    passive: '歯車機構：S1の反射弾は壁で跳ね返るたびに威力が増して近くの敵へ軽く曲がり、タレットは射線内の敵を自動迎撃する',
+    s1: { n: 'リコシェット', cd: 78, d: '壁で3回まで反射する歯車弾を発射。跳ね返るたびに威力が大きく上昇し、近くの敵へ軽く誘導される' },
+    s2: { n: '地雷トラップ', cd: 135, d: '前方へ感圧式の気絶地雷を設置(最大3個)。敵から見えにくく、踏むと広範囲に大ダメージと気絶を与える' },
+    u: { n: 'オートタレット', d: '指定地点に高耐久の自動砲台を設置。視界内の敵を素早く追尾して高速連射する' },
+  },
 ];
 
 export interface PlayerInput {
@@ -413,9 +426,12 @@ export interface ShotState {
   crateDmg?: number;
   pierceWalls?: boolean;
   knock?: number;
-  kind?: 'sat' | 'ice';
+  kind?: 'sat' | 'ice' | 'gear' | 'turret';
   slowTicks?: number;
   slowMul?: number;
+  bounces?: number;
+  bounceBonus?: number;
+  isUlt?: boolean;
 }
 
 export interface BombState {
@@ -473,6 +489,41 @@ export interface BlizzardState {
   crateDmg: number;
 }
 
+export interface MineState {
+  id: number;
+  x: number;
+  y: number;
+  o: number;
+  t: number;
+  armT: number;
+  maxT: number;
+  trigR: number;
+  blastR: number;
+  dmg: number;
+  knock: number;
+  stun: number;
+  crateDmg: number;
+}
+
+export interface TurretState {
+  id: number;
+  x: number;
+  y: number;
+  o: number;
+  hp: number;
+  maxHp: number;
+  t: number;
+  maxT: number;
+  range: number;
+  ang: number;
+  fireCd: number;
+  fireInterval: number;
+  dmg: number;
+  shotSpd: number;
+  shotLife: number;
+  crateDmg: number;
+}
+
 export type SimPhase = 'menu' | 'count' | 'fight' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
@@ -503,6 +554,9 @@ export type SimEvent =
   | { t: 'ov'; x: number; y: number; i: number }
   | { t: 'iceShield'; x: number; y: number; i: number; mode: 'start' | 'shatter'; r?: number }
   | { t: 'blizzard'; x: number; y: number; i: number; r: number }
+  | { t: 'ricochet'; x: number; y: number }
+  | { t: 'mine'; x: number; y: number; i: number; mode: 'place' | 'boom'; r?: number }
+  | { t: 'turret'; x: number; y: number; i: number; mode: 'deploy' | 'destroy' }
   | { t: 'ult'; x: number; y: number; i: number; k: number }
   | { t: 'item'; x: number; y: number; kind: ItemType }
   | { t: 'roundEnd'; w: number }
@@ -528,6 +582,8 @@ export interface SimState {
   decoys: DecoyState[];
   blackHoles: BlackHoleState[];
   blizzards?: BlizzardState[];
+  mines?: MineState[];
+  turrets?: TurretState[];
   ev: SimEvent[];
   balance: ArenaBalanceConfig;
   rules: ArenaRoomSettings;
@@ -584,7 +640,8 @@ export function getPackParams(B: ArenaBalanceConfig, pkId: number): {
   if (pkId === 3) return { sp: B.pack3.sp, s1Cd: B.pack3.s1Cd, s2Cd: B.pack3.s2Cd };
   if (pkId === 4) return { sp: B.pack4.sp, s1Cd: B.pack4.s1Cd, s2Cd: B.pack4.s2Cd };
   if (pkId === 5) return { sp: B.pack5.sp, s1Cd: B.pack5.s1Cd, s2Cd: B.pack5.s2Cd };
-  return { sp: B.pack6.sp, s1Cd: B.pack6.s1Cd, s2Cd: B.pack6.s2Cd };
+  if (pkId === 6) return { sp: B.pack6.sp, s1Cd: B.pack6.s1Cd, s2Cd: B.pack6.s2Cd };
+  return { sp: B.pack7.sp, s1Cd: B.pack7.s1Cd, s2Cd: B.pack7.s2Cd };
 }
 
 export function blankInput(): PlayerInput {
@@ -694,6 +751,8 @@ export function newState(
     decoys: [],
     blackHoles: [],
     blizzards: [],
+    mines: [],
+    turrets: [],
     ev: [],
     balance: bal,
     rules: rls,
@@ -733,6 +792,8 @@ export function resetRound(S: SimState): void {
   S.decoys = [];
   S.blackHoles = [];
   S.blizzards = [];
+  S.mines = [];
+  S.turrets = [];
   S.phase = 'count';
   S.timer = CFG.COUNT;
 }
@@ -979,6 +1040,26 @@ function damageCrate(S: SimState, c: CrateState, amount: number, attackerIdx: nu
   S.ev.push({ t: 'crate', x: c.x, y: c.y });
 }
 
+function damageTurretsInRadius(
+  S: SimState,
+  x: number,
+  y: number,
+  radius: number,
+  dmg: number,
+  attackerIdx: number
+): void {
+  const turrets = S.turrets;
+  if (!turrets || turrets.length === 0 || dmg <= 0) return;
+  const ts = getTeamSize(S);
+  for (const tr of turrets) {
+    if (tr.hp <= 0 || !isEnemyIndex(attackerIdx, tr.o, ts)) continue;
+    if (Math.hypot(tr.x - x, tr.y - y) <= radius + 16) {
+      tr.hp -= dmg;
+      S.ev.push({ t: 'crate', x: tr.x, y: tr.y });
+    }
+  }
+}
+
 function cast(
   S: SimState,
   i: number,
@@ -1025,6 +1106,7 @@ function cast(
         damageCrate(S, c, B.pack0.s2CrateDmg, i);
       }
     }
+    damageTurretsInRadius(S, p.x, p.y, r, B.pack0.s2Dmg * mul(p), i);
     S.ev.push({ t: 'wave', x: p.x, y: p.y, r });
   } else if (key === 3) {
     p.ultT = B.pack0.ultDur;
@@ -1153,6 +1235,7 @@ function cast(
         damageCrate(S, c, B.pack3.s2CrateDmg, i);
       }
     }
+    damageTurretsInRadius(S, sx, sy, r, B.pack3.s2Dmg * mul(p), i);
     S.ev.push({ t: 'stamp', x: sx, y: sy, r });
   } else if (key === 12) {
     p.ultT = B.pack3.ultDur;
@@ -1340,6 +1423,87 @@ function cast(
       crateDmg: B.pack6.ultCrateDmg,
     });
     S.ev.push({ t: 'blizzard', x: bx, y: by, i, r: B.pack6.ultRadius });
+  } else if (key === 22) {
+    // クロック S1: リコシェット (wall-bouncing gear bolt with bonus damage per bounce)
+    S.shots.push({
+      id: S.nextEid++,
+      x: p.x + ax * 18,
+      y: p.y + ay * 18,
+      vx: ax * B.pack7.s1Spd,
+      vy: ay * B.pack7.s1Spd,
+      o: i,
+      dmg: B.pack7.s1Dmg * mul(p),
+      life: B.pack7.s1Life,
+      r: B.pack7.s1Radius,
+      dot: 0,
+      crateDmg: B.pack7.s1CrateDmg,
+      knock: B.pack7.s1Knock,
+      kind: 'gear',
+      bounces: Math.max(0, Math.round(B.pack7.s1Bounces)),
+      bounceBonus: B.pack7.s1BounceDmgBonus * mul(p),
+    });
+    S.ev.push({ t: 'shot', x: p.x + ax * 16, y: p.y + ay * 16, i, dot: 0 });
+  } else if (key === 23) {
+    // クロック S2: 地雷トラップ (proximity stun mine)
+    if (!S.mines) S.mines = [];
+    const maxMines = Math.max(1, Math.round(B.pack7.s2MaxCount));
+    const owned = S.mines.filter((m) => m.o === i);
+    if (owned.length >= maxMines) {
+      const oldestId = owned[0].id;
+      S.mines = S.mines.filter((m) => m.id !== oldestId);
+    }
+    const mx = Math.max(24, Math.min(CFG.W - 24, p.x + ax * B.pack7.s2Offset));
+    const my = Math.max(24, Math.min(CFG.H - 24, p.y + ay * B.pack7.s2Offset));
+    S.mines.push({
+      id: S.nextEid++,
+      x: mx,
+      y: my,
+      o: i,
+      t: 0,
+      armT: Math.max(0, Math.round(B.pack7.s2ArmTicks)),
+      maxT: Math.max(60, Math.round(B.pack7.s2Dur)),
+      trigR: B.pack7.s2TrigRadius,
+      blastR: B.pack7.s2BlastRadius,
+      dmg: B.pack7.s2Dmg * mul(p),
+      knock: B.pack7.s2Knock,
+      stun: Math.max(0, Math.round(B.pack7.s2Stun)),
+      crateDmg: B.pack7.s2CrateDmg,
+    });
+    S.ev.push({ t: 'mine', x: mx, y: my, i, mode: 'place' });
+  } else if (key === 24) {
+    // クロック ULT: オートタレット (destructible auto-aim turret)
+    if (!S.turrets) S.turrets = [];
+    S.turrets = S.turrets.filter((tr) => tr.o !== i);
+    const power = ap > 0 ? Math.max(0.05, Math.min(1, ap)) : 0.55;
+    const minDist = B.pack7.ultMinDist;
+    const span = Math.max(20, B.pack7.ultMaxDist - minDist);
+    const dist = minDist + power * span;
+    let tx = Math.max(28, Math.min(CFG.W - 28, p.x + ax * dist));
+    let ty = Math.max(28, Math.min(CFG.H - 28, p.y + ay * dist));
+    // Nudge out of walls so turret spawns cleanly
+    const dummy = mkPlayer(tx, 1, ty);
+    for (const r of getArenaWalls(S.rules?.arenaId)) pushOut(dummy, r);
+    tx = dummy.x;
+    ty = dummy.y;
+    S.turrets.push({
+      id: S.nextEid++,
+      x: tx,
+      y: ty,
+      o: i,
+      hp: B.pack7.ultHp,
+      maxHp: B.pack7.ultHp,
+      t: 0,
+      maxT: Math.max(60, Math.round(B.pack7.ultDur)),
+      range: B.pack7.ultRange,
+      ang: Math.atan2(ay, ax),
+      fireCd: 8,
+      fireInterval: Math.max(6, Math.round(B.pack7.ultFireInterval)),
+      dmg: B.pack7.ultDmg * mul(p),
+      shotSpd: B.pack7.ultShotSpd,
+      shotLife: Math.max(10, Math.round(B.pack7.ultShotLife)),
+      crateDmg: B.pack7.ultCrateDmg,
+    });
+    S.ev.push({ t: 'turret', x: tx, y: ty, i, mode: 'deploy' });
   }
 }
 
@@ -2030,6 +2194,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
           damageCrate(S, c, 1, i);
         }
       }
+      damageTurretsInRadius(S, p.x + ax * 20, p.y + ay * 20, com.atkRange, com.atkDmg * mul(p), i);
       S.ev.push({ t: 'punch', x: p.x + ax * 24, y: p.y + ay * 24, i });
     }
 
@@ -2095,9 +2260,62 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
   });
 
   S.shots = S.shots.filter((s) => {
+    const prevX = s.x;
+    const prevY = s.y;
     s.x += s.vx;
     s.y += s.vy;
-    if (--s.life <= 0 || s.x < 0 || s.y < 0 || s.x > C.W || s.y > C.H) return false;
+    if (--s.life <= 0) return false;
+
+    // Arena edge bounce or despawn
+    if (s.x < s.r || s.x > C.W - s.r || s.y < s.r || s.y > C.H - s.r) {
+      if ((s.bounces ?? 0) > 0) {
+        if (s.x < s.r) {
+          s.x = s.r;
+          s.vx = Math.abs(s.vx);
+        } else if (s.x > C.W - s.r) {
+          s.x = C.W - s.r;
+          s.vx = -Math.abs(s.vx);
+        }
+        if (s.y < s.r) {
+          s.y = s.r;
+          s.vy = Math.abs(s.vy);
+        } else if (s.y > C.H - s.r) {
+          s.y = C.H - s.r;
+          s.vy = -Math.abs(s.vy);
+        }
+        s.bounces = (s.bounces ?? 0) - 1;
+        s.dmg += s.bounceBonus ?? 0;
+        if (s.kind === 'gear') {
+          const bWalls = getArenaWalls(S.rules?.arenaId);
+          let bestEn: PlayerState | null = null;
+          let bestD = 320;
+          for (let j = 0; j < P.length; j++) {
+            if (!isEnemyIndex(s.o, j, ts)) continue;
+            const en = P[j];
+            if (!en || en.hp <= 0 || en.burrow > 0) continue;
+            const dd = Math.hypot(en.x - s.x, en.y - s.y);
+            if (dd < bestD && hasLineOfSight(s.x, s.y, en.x, en.y, bWalls)) {
+              bestD = dd;
+              bestEn = en;
+            }
+          }
+          if (bestEn) {
+            const spd = Math.hypot(s.vx, s.vy) || 1;
+            const curAng = Math.atan2(s.vy, s.vx);
+            const tgtAng = Math.atan2(bestEn.y - s.y, bestEn.x - s.x);
+            const diff = Math.atan2(Math.sin(tgtAng - curAng), Math.cos(tgtAng - curAng));
+            const maxBend = 0.62;
+            const newAng = curAng + Math.max(-maxBend, Math.min(maxBend, diff));
+            s.vx = Math.cos(newAng) * spd;
+            s.vy = Math.sin(newAng) * spd;
+          }
+        }
+        S.ev.push({ t: 'ricochet', x: s.x, y: s.y });
+      } else {
+        return false;
+      }
+    }
+
     const crateHitDmg = s.crateDmg !== undefined ? s.crateDmg : s.r >= 15 ? 3 : 2;
     if (crateHitDmg > 0) {
       for (const c of S.crates) {
@@ -2111,6 +2329,71 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       const walls = getArenaWalls(S.rules?.arenaId);
       for (const r of walls) {
         if (s.x > r[0] - s.r && s.x < r[0] + r[2] + s.r && s.y > r[1] - s.r && s.y < r[1] + r[3] + s.r) {
+          if ((s.bounces ?? 0) > 0) {
+            const wasLeft = prevX <= r[0] - s.r;
+            const wasRight = prevX >= r[0] + r[2] + s.r;
+            const wasTop = prevY <= r[1] - s.r;
+            const wasBottom = prevY >= r[1] + r[3] + s.r;
+            if (wasLeft || wasRight) {
+              s.vx = -s.vx;
+              s.x = wasLeft ? r[0] - s.r - 0.5 : r[0] + r[2] + s.r + 0.5;
+            } else if (wasTop || wasBottom) {
+              s.vy = -s.vy;
+              s.y = wasTop ? r[1] - s.r - 0.5 : r[1] + r[3] + s.r + 0.5;
+            } else {
+              const dl = Math.abs(s.x - (r[0] - s.r));
+              const dr = Math.abs(r[0] + r[2] + s.r - s.x);
+              const dt = Math.abs(s.y - (r[1] - s.r));
+              const db = Math.abs(r[1] + r[3] + s.r - s.y);
+              if (Math.min(dl, dr) < Math.min(dt, db)) {
+                s.vx = -s.vx;
+                s.x = dl < dr ? r[0] - s.r - 0.5 : r[0] + r[2] + s.r + 0.5;
+              } else {
+                s.vy = -s.vy;
+                s.y = dt < db ? r[1] - s.r - 0.5 : r[1] + r[3] + s.r + 0.5;
+              }
+            }
+            s.bounces = (s.bounces ?? 0) - 1;
+            s.dmg += s.bounceBonus ?? 0;
+            if (s.kind === 'gear') {
+              let bestEn: PlayerState | null = null;
+              let bestD = 320;
+              for (let j = 0; j < P.length; j++) {
+                if (!isEnemyIndex(s.o, j, ts)) continue;
+                const en = P[j];
+                if (!en || en.hp <= 0 || en.burrow > 0) continue;
+                const dd = Math.hypot(en.x - s.x, en.y - s.y);
+                if (dd < bestD && hasLineOfSight(s.x, s.y, en.x, en.y, walls)) {
+                  bestD = dd;
+                  bestEn = en;
+                }
+              }
+              if (bestEn) {
+                const spd = Math.hypot(s.vx, s.vy) || 1;
+                const curAng = Math.atan2(s.vy, s.vx);
+                const tgtAng = Math.atan2(bestEn.y - s.y, bestEn.x - s.x);
+                const diff = Math.atan2(Math.sin(tgtAng - curAng), Math.cos(tgtAng - curAng));
+                const maxBend = 0.62;
+                const newAng = curAng + Math.max(-maxBend, Math.min(maxBend, diff));
+                s.vx = Math.cos(newAng) * spd;
+                s.vy = Math.sin(newAng) * spd;
+              }
+            }
+            S.ev.push({ t: 'ricochet', x: s.x, y: s.y });
+          } else {
+            return false;
+          }
+          break;
+        }
+      }
+    }
+    // Check enemy turrets
+    if (S.turrets && S.turrets.length > 0) {
+      for (const tr of S.turrets) {
+        if (tr.hp <= 0 || !isEnemyIndex(s.o, tr.o, ts)) continue;
+        if (Math.hypot(tr.x - s.x, tr.y - s.y) < 16 + s.r) {
+          tr.hp -= s.dmg;
+          S.ev.push({ t: 'crate', x: tr.x, y: tr.y });
           return false;
         }
       }
@@ -2124,7 +2407,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         const sl = Math.hypot(s.vx, s.vy) || 1;
         const kx = s.knock !== undefined ? (s.vx / sl) * s.knock : s.vx * 0.45;
         const ky = s.knock !== undefined ? (s.vy / sl) * s.knock : s.vy * 0.45;
-        hurt(S, j, s.dmg, kx, ky, false, s.o);
+        hurt(S, j, s.dmg, kx, ky, false, s.o, Boolean(s.isUlt));
         if (s.dot) {
           t.dot = B.pack2.s1DotTicks;
           t.dotBy = s.o;
@@ -2170,6 +2453,7 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
         damageCrate(S, c, B.pack1.s2CrateDmg, b.o);
       }
     }
+    damageTurretsInRadius(S, b.tx, b.ty, b.r, b.dmg, b.o);
     S.ev.push({ t: 'wave', x: b.tx, y: b.ty, r: b.r });
     return false;
   });
@@ -2235,6 +2519,102 @@ function fight(S: SimState, inp: readonly PlayerInput[]): void {
       }
     }
     return bz.t < bz.maxT;
+  });
+
+  if (!S.mines) S.mines = [];
+  S.mines = S.mines.filter((m) => {
+    m.t++;
+    if (m.t >= m.maxT) return false;
+    if (m.t < m.armT) return true;
+    let triggered = false;
+    for (let j = 0; j < P.length; j++) {
+      if (!isEnemyIndex(m.o, j, ts)) continue;
+      const en = P[j];
+      if (!en || en.hp <= 0 || en.burrow > 0) continue;
+      if (Math.hypot(en.x - m.x, en.y - m.y) <= m.trigR + C.R * 0.65) {
+        triggered = true;
+        break;
+      }
+    }
+    if (!triggered) return true;
+    for (let j = 0; j < P.length; j++) {
+      if (!isEnemyIndex(m.o, j, ts)) continue;
+      const en = P[j];
+      if (!en || en.hp <= 0 || en.burrow > 0 || en.inv > 0) continue;
+      const dx = en.x - m.x;
+      const dy = en.y - m.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= m.blastR + C.R) {
+        const rx = d > 0 ? dx / d : 1;
+        const ry = d > 0 ? dy / d : 0;
+        hurt(S, j, m.dmg, rx * m.knock, ry * m.knock, m.stun <= 0, m.o);
+        if (m.stun > 0) {
+          en.stun = Math.max(en.stun, m.stun);
+        }
+      }
+    }
+    if (m.crateDmg > 0) {
+      for (const c of S.crates) {
+        if (Math.hypot(c.x - m.x, c.y - m.y) <= m.blastR + 14) {
+          damageCrate(S, c, m.crateDmg, m.o);
+        }
+      }
+    }
+    damageTurretsInRadius(S, m.x, m.y, m.blastR, m.dmg, m.o);
+    S.ev.push({ t: 'mine', x: m.x, y: m.y, i: m.o, mode: 'boom', r: m.blastR });
+    return false;
+  });
+
+  if (!S.turrets) S.turrets = [];
+  const arenaWallsForTurret = getArenaWalls(S.rules?.arenaId);
+  S.turrets = S.turrets.filter((tr) => {
+    tr.t++;
+    if (tr.hp <= 0 || tr.t >= tr.maxT) {
+      S.ev.push({ t: 'turret', x: tr.x, y: tr.y, i: tr.o, mode: 'destroy' });
+      return false;
+    }
+    if (tr.fireCd > 0) tr.fireCd--;
+    let bestTarget: PlayerState | null = null;
+    let bestDist = tr.range;
+    for (let j = 0; j < P.length; j++) {
+      if (!isEnemyIndex(tr.o, j, ts)) continue;
+      const en = P[j];
+      if (!en || en.hp <= 0 || en.burrow > 0) continue;
+      const d = Math.hypot(en.x - tr.x, en.y - tr.y);
+      if (d <= bestDist && hasLineOfSight(tr.x, tr.y, en.x, en.y, arenaWallsForTurret)) {
+        bestDist = d;
+        bestTarget = en;
+      }
+    }
+    if (bestTarget) {
+      const targetAng = Math.atan2(bestTarget.y - tr.y, bestTarget.x - tr.x);
+      const diff = Math.atan2(Math.sin(targetAng - tr.ang), Math.cos(targetAng - tr.ang));
+      tr.ang += Math.max(-0.28, Math.min(0.28, diff));
+      if (tr.fireCd <= 0 && Math.abs(diff) < 0.42) {
+        tr.fireCd = tr.fireInterval;
+        const dx = Math.cos(tr.ang);
+        const dy = Math.sin(tr.ang);
+        S.shots.push({
+          id: S.nextEid++,
+          x: tr.x + dx * 18,
+          y: tr.y + dy * 18,
+          vx: dx * tr.shotSpd,
+          vy: dy * tr.shotSpd,
+          o: tr.o,
+          dmg: tr.dmg,
+          life: tr.shotLife,
+          r: 7.5,
+          dot: 0,
+          crateDmg: tr.crateDmg,
+          kind: 'turret',
+          isUlt: true,
+        });
+        S.ev.push({ t: 'shot', x: tr.x + dx * 18, y: tr.y + dy * 18, i: tr.o, dot: 0 });
+      }
+    } else {
+      tr.ang += 0.02;
+    }
+    return true;
   });
 
   S.crates = S.crates.filter((c) => {
@@ -2643,6 +3023,8 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     want = isLowHp ? 250 : (me.ovT ?? 0) > 0 ? 205 : 225;
   } else if (pk === 6) {
     want = isLowHp ? 205 : (me.iceShieldT ?? 0) > 0 ? 95 : 170;
+  } else if (pk === 7) {
+    want = isLowHp ? 235 : 185;
   } else {
     want = isLowHp ? 145 : 46;
   }
@@ -2950,6 +3332,17 @@ export function computeCpuInput(S: SimState, mem: CpuMemory, idx = 1): PlayerInp
     } else if (me.cd.s2 <= 0 && (isLowHp || d < 140)) {
       I.s2 = 1;
     } else if (me.cd.s1 <= 0 && d < B.pack6.s1Spd * B.pack6.s1Life * 0.92 && hasLineOfSight(me.x, me.y, f.x, f.y, arenaWalls)) {
+      I.s1 = 1;
+    }
+  } else if (pk === 7) {
+    const trMin = B.pack7.ultMinDist;
+    const trSpan = Math.max(20, B.pack7.ultMaxDist - trMin);
+    if (me.ult >= 100 && d <= B.pack7.ultMaxDist + 140) {
+      I.ult = 1;
+      I.ap = Math.min(1, Math.max(0.05, (Math.min(d, B.pack7.ultMaxDist) * 0.65 - trMin) / trSpan));
+    } else if (me.cd.s2 <= 0 && d < 200) {
+      I.s2 = 1;
+    } else if (me.cd.s1 <= 0 && d < B.pack7.s1Spd * B.pack7.s1Life * 0.85) {
       I.s1 = 1;
     }
   }

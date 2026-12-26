@@ -108,6 +108,7 @@ export async function saveArenaBalance(
       pack4: clean.pack4,
       pack5: clean.pack5,
       pack6: clean.pack6,
+      pack7: clean.pack7,
       disabledPacks: clean.disabledPacks,
       updatedAt: serverTimestamp(),
       updatedBy: cleanUid,

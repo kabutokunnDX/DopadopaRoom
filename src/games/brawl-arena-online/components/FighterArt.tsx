@@ -106,27 +106,51 @@ export const FighterArt: React.FC<FighterArtProps> = ({ packId, size = 64 }) => 
     );
   }
 
-  // packId === 6: グラシア（氷晶騎士）
+  if (packId === 6) {
+    // グラシア（氷晶騎士）
+    return (
+      <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#08242C" stroke="#0891B2" strokeWidth="2" />
+        <polygon
+          points="40,8 68,24 68,56 40,72 12,56 12,24"
+          stroke="#67E8F9"
+          strokeWidth="1.5"
+          strokeOpacity="0.65"
+          strokeDasharray="6 4"
+        />
+        <circle cx="40" cy="40" r="20" fill="#0891B2" stroke="#CFFAFE" strokeWidth="2.5" />
+        <path d="M40 22 L52 40 L40 58 L28 40 Z" fill="#164E63" stroke="#67E8F9" strokeWidth="1.5" />
+        <path d="M42 32 L50 40 L42 48 L36 40 Z" fill="#ECFEFF" />
+        <path d="M51 14 L69 22 L51 30 Z" fill="#67E8F9" stroke="#ECFEFF" strokeWidth="1.5" />
+        <path
+          d="M50 50 L62 47 L66 56 L62 65 L50 62 Z"
+          fill="#A5F3FC"
+          stroke="#ECFEFF"
+          strokeWidth="1.6"
+        />
+      </svg>
+    );
+  }
+
+  // packId === 7: クロック（翠械工匠）
   return (
     <svg width={size} height={size} viewBox="0 0 80 80" fill="none" aria-hidden="true">
-      <circle cx="40" cy="40" r="36" fill="#08242C" stroke="#0891B2" strokeWidth="2" />
-      <polygon
-        points="40,8 68,24 68,56 40,72 12,56 12,24"
-        stroke="#67E8F9"
-        strokeWidth="1.5"
-        strokeOpacity="0.65"
-        strokeDasharray="6 4"
+      <circle cx="40" cy="40" r="36" fill="#062219" stroke="#059669" strokeWidth="2" />
+      <circle
+        cx="40"
+        cy="40"
+        r="29"
+        stroke="#FCD34D"
+        strokeWidth="4"
+        strokeDasharray="7 5"
+        strokeOpacity="0.82"
       />
-      <circle cx="40" cy="40" r="20" fill="#0891B2" stroke="#CFFAFE" strokeWidth="2.5" />
-      <path d="M40 22 L52 40 L40 58 L28 40 Z" fill="#164E63" stroke="#67E8F9" strokeWidth="1.5" />
-      <path d="M42 32 L50 40 L42 48 L36 40 Z" fill="#ECFEFF" />
-      <path d="M51 14 L69 22 L51 30 Z" fill="#67E8F9" stroke="#ECFEFF" strokeWidth="1.5" />
-      <path
-        d="M50 50 L62 47 L66 56 L62 65 L50 62 Z"
-        fill="#A5F3FC"
-        stroke="#ECFEFF"
-        strokeWidth="1.6"
-      />
+      <circle cx="40" cy="40" r="20" fill="#059669" stroke="#D1FAE5" strokeWidth="2.5" />
+      <rect x="33" y="29" width="20" height="22" rx="4" fill="#064E3B" stroke="#FCD34D" strokeWidth="1.6" />
+      <circle cx="46" cy="40" r="5" fill="#FCD34D" />
+      <circle cx="47.5" cy="40" r="2" fill="#ECFDF5" />
+      <rect x="49" y="16" width="16" height="9" rx="2.5" fill="#34D399" stroke="#FCD34D" strokeWidth="1.6" />
+      <circle cx="57" cy="59" r="8" fill="#FCD34D" stroke="#ECFDF5" strokeWidth="2" />
     </svg>
   );
 };

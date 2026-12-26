@@ -86,6 +86,7 @@ const GUIDE: Record<
   4: { s1: { c: 44 }, s2: { c: 28 }, ult: { c: 34 } },
   5: { s1: { len: 340, w: 26 }, s2: { c: 28 }, ult: { c: 38 } },
   6: { s1: { r: 300, a: 0.28 }, s2: { c: 96 }, ult: { c: 118 } },
+  7: { s1: { len: 420, w: 18 }, s2: { c: 88 }, ult: { c: 300 } },
 };
 
 const SHARED_BUTTON_IMGS: Partial<Record<ActionButtonId, HTMLImageElement>> = {};
@@ -641,6 +642,106 @@ export class ArenaRenderer {
             glow: true,
           });
         }
+      } else if (e.t === 'ricochet') {
+        if (playAudio) audio.ricochet();
+        this.particles.push({
+          ring: 18,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: 10,
+          maxLife: 10,
+          size: 2.4,
+          c: '#fcd34d',
+        });
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI * 2 * i) / 8 + Math.random() * 0.3;
+          const sp = 1.8 + Math.random() * 2.8;
+          this.particles.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 12,
+            maxLife: 12,
+            size: 2.8,
+            c: i % 2 === 0 ? '#fcd34d' : '#34d399',
+            glow: true,
+          });
+        }
+      } else if (e.t === 'mine') {
+        if (playAudio) audio.mine(e.mode);
+        if (e.mode === 'place') {
+          this.particles.push({
+            ring: 24,
+            x: e.x,
+            y: e.y,
+            vx: 0,
+            vy: 0,
+            life: 14,
+            maxLife: 14,
+            size: 2.5,
+            c: '#34d399',
+          });
+        } else {
+          this.shake = Math.max(this.shake, 7.5);
+          this.particles.push({
+            ring: e.r ?? 88,
+            x: e.x,
+            y: e.y,
+            vx: 0,
+            vy: 0,
+            life: 18,
+            maxLife: 18,
+            size: 4.5,
+            c: '#fcd34d',
+          });
+          for (let i = 0; i < 20; i++) {
+            const a = (Math.PI * 2 * i) / 20 + Math.random() * 0.2;
+            const sp = 2.4 + Math.random() * 4.8;
+            this.particles.push({
+              x: e.x,
+              y: e.y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp,
+              life: 18,
+              maxLife: 18,
+              size: 3.6,
+              c: i % 3 === 0 ? '#fef3c7' : i % 2 === 0 ? '#34d399' : '#f59e0b',
+              glow: true,
+            });
+          }
+        }
+      } else if (e.t === 'turret') {
+        if (playAudio) audio.turret(e.mode);
+        this.shake = Math.max(this.shake, e.mode === 'deploy' ? 4.5 : 6.0);
+        this.particles.push({
+          ring: e.mode === 'deploy' ? 42 : 52,
+          x: e.x,
+          y: e.y,
+          vx: 0,
+          vy: 0,
+          life: 16,
+          maxLife: 16,
+          size: 3.2,
+          c: e.mode === 'deploy' ? '#34d399' : '#f59e0b',
+        });
+        for (let i = 0; i < (e.mode === 'deploy' ? 12 : 18); i++) {
+          const a = (Math.PI * 2 * i) / (e.mode === 'deploy' ? 12 : 18) + Math.random() * 0.25;
+          const sp = 1.6 + Math.random() * 3.8;
+          this.particles.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 16,
+            maxLife: 16,
+            size: 3.2,
+            c: i % 2 === 0 ? '#fcd34d' : '#10b981',
+            glow: true,
+          });
+        }
       } else if (e.t === 'ult') {
         if (playAudio) audio.ult();
         this.shake = 7;
@@ -793,6 +894,8 @@ export class ArenaRenderer {
     this.drawDecoys(g, S, localIdx);
     this.drawBlackHoles(g, S, localIdx);
     this.drawBlizzards(g, S, localIdx);
+    this.drawMines(g, S, localIdx);
+    this.drawTurrets(g, S, localIdx);
     this.drawUltEffects(g, S, localIdx);
 
     for (let i = 0; i < S.players.length; i++) {
@@ -1432,6 +1535,53 @@ export class ArenaRenderer {
         g.arc(tx, ty, B.pack6.ultRadius, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+      } else if (pkn === 7 && item.b === 's1') {
+        const len = B.pack7.s1Spd * B.pack7.s1Life * 0.7;
+        const w = B.pack7.s1Radius * 2;
+        g.rotate(ang);
+        g.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        g.strokeStyle = 'rgba(252, 211, 77, 0.8)';
+        g.fillRect(0, -w / 2, len, w);
+        g.strokeRect(0, -w / 2, len, w);
+      } else if (pkn === 7 && item.b === 's2') {
+        const mx = Math.max(24, Math.min(CFG.W - 24, me.x + Math.cos(ang) * B.pack7.s2Offset)) - me.x;
+        const my = Math.max(24, Math.min(CFG.H - 24, me.y + Math.sin(ang) * B.pack7.s2Offset)) - me.y;
+        g.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        g.strokeStyle = 'rgba(252, 211, 77, 0.82)';
+        g.beginPath();
+        g.arc(mx, my, B.pack7.s2BlastRadius, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        g.arc(mx, my, B.pack7.s2TrigRadius, 0, Math.PI * 2);
+        g.stroke();
+      } else if (pkn === 7 && item.b === 'ult') {
+        const enemyDist = nearest?.dist;
+        const minDist = B.pack7.ultMinDist;
+        const span = Math.max(20, B.pack7.ultMaxDist - minDist);
+        const ap = item.q ? input.slidePower(item.q, enemyDist, minDist, span) : 0.65;
+        const dist = minDist + ap * span;
+        const tx = Math.max(28, Math.min(CFG.W - 28, me.x + Math.cos(ang) * dist)) - me.x;
+        const ty = Math.max(28, Math.min(CFG.H - 28, me.y + Math.sin(ang) * dist)) - me.y;
+        g.strokeStyle = 'rgba(52, 211, 153, 0.82)';
+        g.setLineDash([6, 5]);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(tx, ty);
+        g.stroke();
+        g.fillStyle = 'rgba(5, 150, 105, 0.1)';
+        g.strokeStyle = 'rgba(252, 211, 77, 0.55)';
+        g.beginPath();
+        g.arc(tx, ty, B.pack7.ultRange, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(52, 211, 153, 0.55)';
+        g.strokeStyle = '#fef3c7';
+        g.beginPath();
+        g.arc(tx, ty, 14, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
       } else if (G.c) {
         g.beginPath();
         g.arc(0, 0, G.c, 0, Math.PI * 2);
@@ -1867,6 +2017,61 @@ export class ArenaRenderer {
       g.strokeStyle = '#ecfeff';
       g.lineWidth = 1.4;
       g.stroke();
+    } else if (packId === 7) {
+      // Rotating brass gear halo behind fighter
+      g.save();
+      g.rotate(tick * 0.04);
+      g.strokeStyle = 'rgba(252, 211, 77, 0.72)';
+      g.lineWidth = 4;
+      g.setLineDash([6, 5]);
+      g.beginPath();
+      g.arc(0, 0, CFG.R + 5.5, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      g.restore();
+
+      // Emerald engineer body
+      g.fillStyle = pk.c;
+      g.beginPath();
+      g.arc(0, 0, CFG.R - 1, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#d1fae5';
+      g.lineWidth = 2;
+      g.stroke();
+
+      // Clockwork visor & brass lens
+      g.fillStyle = '#064e3b';
+      g.beginPath();
+      g.roundRect(-6, -8, 15, 16, 4);
+      g.fill();
+      g.strokeStyle = '#fcd34d';
+      g.lineWidth = 1.4;
+      g.stroke();
+      g.fillStyle = '#fcd34d';
+      g.beginPath();
+      g.arc(4, 0, 4.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ecfdf5';
+      g.beginPath();
+      g.arc(5.2, 0, 1.8, 0, Math.PI * 2);
+      g.fill();
+
+      // Left gear-blaster & right brass gauntlet
+      g.fillStyle = '#34d399';
+      g.strokeStyle = '#fcd34d';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.roundRect(7 + leftExtend, -15, 13, 8, 2);
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = '#fcd34d';
+      g.beginPath();
+      g.arc(13 + rightExtend, 10.5, 6.2, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#ecfdf5';
+      g.lineWidth = 1.4;
+      g.stroke();
     } else {
       g.fillStyle = '#451a03';
       g.beginPath();
@@ -2275,6 +2480,157 @@ export class ArenaRenderer {
     }
   }
 
+  private drawMines(g: CanvasRenderingContext2D, S: SimState, localIdx: number): void {
+    const mines = S.mines ?? [];
+    if (mines.length === 0) return;
+    const me = localIdx >= 0 ? S.players[localIdx] : undefined;
+    const wallVision = (S.rules ?? DEFAULT_ROOM_SETTINGS).wallVision;
+    const walls = getArenaWalls(S.rules?.arenaId);
+    const endPhase = S.phase === 'roundEnd' || S.phase === 'matchEnd';
+
+    for (const m of mines) {
+      const isFriendly = this.isFriendlyOwner(S, localIdx, m.o);
+      if (
+        !isFriendly &&
+        localIdx >= 0 &&
+        !wallVision &&
+        !endPhase &&
+        me &&
+        !hasLineOfSight(me.x, me.y, m.x, m.y, walls)
+      ) {
+        continue;
+      }
+
+      const armed = m.t >= m.armT;
+      const pulse = 0.5 + 0.5 * Math.sin(S.tick * (armed ? 0.24 : 0.08) + m.id);
+      g.save();
+      g.translate(m.x, m.y);
+      g.globalAlpha = isFriendly ? 0.95 : armed ? 0.16 + pulse * 0.1 : 0.42;
+
+      // Trigger radius ring (visible to allies or while arming)
+      if (isFriendly || !armed) {
+        g.strokeStyle = isFriendly ? 'rgba(52, 211, 153, 0.35)' : 'rgba(251, 113, 133, 0.24)';
+        g.lineWidth = 1.2;
+        g.setLineDash([4, 4]);
+        g.beginPath();
+        g.arc(0, 0, m.trigR, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+      }
+
+      // Mine body
+      g.fillStyle = '#064e3b';
+      g.beginPath();
+      g.arc(0, 0, isFriendly ? 11 : 8, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = isFriendly ? '#fcd34d' : '#fb7185';
+      g.lineWidth = isFriendly ? 2 : 1.4;
+      g.stroke();
+
+      // Blinking core
+      g.fillStyle = armed
+        ? pulse > 0.55
+          ? isFriendly
+            ? '#34d399'
+            : '#f43f5e'
+          : '#fcd34d'
+        : '#64748b';
+      g.beginPath();
+      g.arc(0, 0, isFriendly ? 4.5 : 2.8, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+  }
+
+  private drawTurrets(g: CanvasRenderingContext2D, S: SimState, localIdx: number): void {
+    const turrets = S.turrets ?? [];
+    if (turrets.length === 0) return;
+    const me = localIdx >= 0 ? S.players[localIdx] : undefined;
+    const wallVision = (S.rules ?? DEFAULT_ROOM_SETTINGS).wallVision;
+    const walls = getArenaWalls(S.rules?.arenaId);
+    const endPhase = S.phase === 'roundEnd' || S.phase === 'matchEnd';
+
+    for (const tr of turrets) {
+      const isFriendly = this.isFriendlyOwner(S, localIdx, tr.o);
+      if (
+        !isFriendly &&
+        localIdx >= 0 &&
+        !wallVision &&
+        !endPhase &&
+        me &&
+        !hasLineOfSight(me.x, me.y, tr.x, tr.y, walls)
+      ) {
+        continue;
+      }
+
+      const teamCol = isFriendly ? '#34d399' : '#fb7185';
+      g.save();
+      g.translate(tr.x, tr.y);
+
+      // Range ring
+      g.strokeStyle = isFriendly ? 'rgba(52, 211, 153, 0.14)' : 'rgba(251, 113, 133, 0.14)';
+      g.lineWidth = 1.2;
+      g.setLineDash([6, 6]);
+      g.beginPath();
+      g.arc(0, 0, tr.range, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+
+      // Ground shadow & base tripod
+      g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      g.beginPath();
+      g.ellipse(0, 4, 18, 12, 0, 0, Math.PI * 2);
+      g.fill();
+
+      g.fillStyle = '#064e3b';
+      g.strokeStyle = teamCol;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.arc(0, 0, 15, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+
+      // Rotating brass turret head + dual barrels
+      g.save();
+      g.rotate(tr.ang);
+      g.fillStyle = '#fcd34d';
+      g.strokeStyle = '#0f172a';
+      g.lineWidth = 1.3;
+      g.fillRect(6, -6.5, 16, 4.5);
+      g.strokeRect(6, -6.5, 16, 4.5);
+      g.fillRect(6, 2, 16, 4.5);
+      g.strokeRect(6, 2, 16, 4.5);
+
+      g.fillStyle = '#059669';
+      g.strokeStyle = '#fef3c7';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(0, 0, 9.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = teamCol;
+      g.beginPath();
+      g.arc(2.5, 0, 3.2, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      // HP bar above turret
+      const maxHp = Math.max(1, tr.maxHp);
+      const hpPct = Math.max(0, Math.min(1, tr.hp / maxHp));
+      const bw = 34;
+      const bh = 4.5;
+      const bx = -bw / 2;
+      const by = -26;
+      g.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      g.fillStyle = teamCol;
+      g.fillRect(bx, by, bw * hpPct, bh);
+
+      g.restore();
+    }
+  }
+
   private drawShots(g: CanvasRenderingContext2D, S: SimState, localIdx: number): void {
     for (const s of S.shots) {
       const isFriendly = this.isFriendlyOwner(S, localIdx, s.o);
@@ -2337,6 +2693,54 @@ export class ArenaRenderer {
         g.fill();
         g.strokeStyle = '#ecfeff';
         g.lineWidth = 1.4;
+        g.stroke();
+        g.restore();
+        continue;
+      }
+      if (s.kind === 'gear') {
+        g.strokeStyle = isFriendly ? 'rgba(52, 211, 153, 0.42)' : 'rgba(244, 63, 94, 0.42)';
+        g.lineWidth = s.r * 1.1;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(s.x, s.y);
+        g.lineTo(s.x - s.vx * 2.4, s.y - s.vy * 2.4);
+        g.stroke();
+
+        g.save();
+        g.translate(s.x, s.y);
+        g.rotate(S.tick * 0.35 + s.id);
+        g.fillStyle = isFriendly ? '#fcd34d' : '#fb7185';
+        g.strokeStyle = isFriendly ? '#059669' : '#881337';
+        g.lineWidth = 2;
+        g.beginPath();
+        const teeth = 6;
+        for (let k = 0; k < teeth * 2; k++) {
+          const a = (k * Math.PI) / teeth;
+          const rad = k % 2 === 0 ? s.r * 1.25 : s.r * 0.78;
+          if (k === 0) g.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#064e3b';
+        g.beginPath();
+        g.arc(0, 0, Math.max(2.2, s.r * 0.35), 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        continue;
+      }
+      if (s.kind === 'turret') {
+        const ang = Math.atan2(s.vy, s.vx);
+        g.save();
+        g.translate(s.x, s.y);
+        g.rotate(ang);
+        g.fillStyle = isFriendly ? '#fcd34d' : '#fda4af';
+        g.strokeStyle = isFriendly ? '#059669' : '#9f1239';
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.roundRect(-s.r * 1.5, -s.r * 0.65, s.r * 3, s.r * 1.3, s.r * 0.5);
+        g.fill();
         g.stroke();
         g.restore();
         continue;
@@ -2674,9 +3078,11 @@ export class ArenaRenderer {
                 ? B.pack4.s1Cd
                 : pkId === 6
                   ? B.pack6.s1Cd
-                  : (me.ovT ?? 0) > 0
-                    ? Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul))
-                    : B.pack5.s1Cd;
+                  : pkId === 7
+                    ? B.pack7.s1Cd
+                    : (me.ovT ?? 0) > 0
+                      ? Math.max(1, Math.round(B.pack5.s1Cd * B.pack5.ultS1CdMul))
+                      : B.pack5.s1Cd;
     const s2MaxCd =
       pkId === 0
         ? B.pack0.s2Cd
@@ -2690,7 +3096,9 @@ export class ArenaRenderer {
                 ? B.pack4.s2Cd
                 : pkId === 6
                   ? B.pack6.s2Cd
-                  : B.pack5.s2Cd;
+                  : pkId === 7
+                    ? B.pack7.s2Cd
+                    : B.pack5.s2Cd;
     const dodgeMaxCd = B.common.dodgeCd;
 
     const settings = input.getControlsSettings();

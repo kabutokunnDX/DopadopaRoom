@@ -182,6 +182,40 @@ export interface ArenaPack6Balance {
   ultCrateDmg: number;
 }
 
+export interface ArenaPack7Balance {
+  sp: number;
+  s1Cd: number;
+  s1Dmg: number;
+  s1BounceDmgBonus: number;
+  s1Spd: number;
+  s1Radius: number;
+  s1Life: number;
+  s1Bounces: number;
+  s1Knock: number;
+  s1CrateDmg: number;
+  s2Cd: number;
+  s2Offset: number;
+  s2ArmTicks: number;
+  s2Dur: number;
+  s2TrigRadius: number;
+  s2BlastRadius: number;
+  s2Dmg: number;
+  s2Knock: number;
+  s2Stun: number;
+  s2MaxCount: number;
+  s2CrateDmg: number;
+  ultMinDist: number;
+  ultMaxDist: number;
+  ultHp: number;
+  ultDur: number;
+  ultRange: number;
+  ultFireInterval: number;
+  ultDmg: number;
+  ultShotSpd: number;
+  ultShotLife: number;
+  ultCrateDmg: number;
+}
+
 export interface ArenaBalanceConfig {
   common: ArenaCommonBalance;
   pack0: ArenaPack0Balance;
@@ -191,6 +225,7 @@ export interface ArenaBalanceConfig {
   pack4: ArenaPack4Balance;
   pack5: ArenaPack5Balance;
   pack6: ArenaPack6Balance;
+  pack7: ArenaPack7Balance;
   disabledPacks: number[];
 }
 
@@ -210,6 +245,7 @@ export const ARENA_BALANCE_LIMITS: {
   pack4: Record<keyof ArenaPack4Balance, BalanceRange>;
   pack5: Record<keyof ArenaPack5Balance, BalanceRange>;
   pack6: Record<keyof ArenaPack6Balance, BalanceRange>;
+  pack7: Record<keyof ArenaPack7Balance, BalanceRange>;
 } = {
   common: {
     hp: { min: 30, max: 500, step: 5, integer: true },
@@ -385,6 +421,39 @@ export const ARENA_BALANCE_LIMITS: {
     ultRadius: { min: 60, max: 340, step: 5, integer: true },
     ultSlowTicks: { min: 10, max: 240, step: 10, integer: true },
     ultSlowMul: { min: 0.2, max: 0.95, step: 0.05 },
+    ultCrateDmg: { min: 0, max: 10, step: 1, integer: true },
+  },
+  pack7: {
+    sp: { min: 1, max: 6, step: 0.1 },
+    s1Cd: { min: 20, max: 600, step: 5, integer: true },
+    s1Dmg: { min: 1, max: 60, step: 1, integer: true },
+    s1BounceDmgBonus: { min: 0, max: 30, step: 1, integer: true },
+    s1Spd: { min: 3, max: 20, step: 0.5 },
+    s1Radius: { min: 4, max: 24, step: 1, integer: true },
+    s1Life: { min: 20, max: 240, step: 5, integer: true },
+    s1Bounces: { min: 0, max: 5, step: 1, integer: true },
+    s1Knock: { min: 0, max: 30, step: 1, integer: true },
+    s1CrateDmg: { min: 0, max: 10, step: 1, integer: true },
+    s2Cd: { min: 20, max: 600, step: 5, integer: true },
+    s2Offset: { min: 0, max: 140, step: 4, integer: true },
+    s2ArmTicks: { min: 0, max: 120, step: 3, integer: true },
+    s2Dur: { min: 120, max: 1800, step: 30, integer: true },
+    s2TrigRadius: { min: 16, max: 80, step: 2, integer: true },
+    s2BlastRadius: { min: 40, max: 220, step: 5, integer: true },
+    s2Dmg: { min: 1, max: 80, step: 1, integer: true },
+    s2Knock: { min: 0, max: 40, step: 1, integer: true },
+    s2Stun: { min: 0, max: 90, step: 2, integer: true },
+    s2MaxCount: { min: 1, max: 4, step: 1, integer: true },
+    s2CrateDmg: { min: 0, max: 10, step: 1, integer: true },
+    ultMinDist: { min: 0, max: 200, step: 5, integer: true },
+    ultMaxDist: { min: 80, max: 500, step: 5, integer: true },
+    ultHp: { min: 15, max: 200, step: 5, integer: true },
+    ultDur: { min: 120, max: 1200, step: 30, integer: true },
+    ultRange: { min: 120, max: 550, step: 10, integer: true },
+    ultFireInterval: { min: 8, max: 90, step: 2, integer: true },
+    ultDmg: { min: 1, max: 40, step: 1, integer: true },
+    ultShotSpd: { min: 3, max: 20, step: 0.5 },
+    ultShotLife: { min: 15, max: 120, step: 5, integer: true },
     ultCrateDmg: { min: 0, max: 10, step: 1, integer: true },
   },
 };
@@ -566,6 +635,39 @@ export const DEFAULT_ARENA_BALANCE: ArenaBalanceConfig = {
     ultSlowMul: 0.42,
     ultCrateDmg: 1,
   },
+  pack7: {
+    sp: 2.7,
+    s1Cd: 78,
+    s1Dmg: 19,
+    s1BounceDmgBonus: 8,
+    s1Spd: 11.5,
+    s1Radius: 11,
+    s1Life: 92,
+    s1Bounces: 3,
+    s1Knock: 8,
+    s1CrateDmg: 2,
+    s2Cd: 135,
+    s2Offset: 76,
+    s2ArmTicks: 10,
+    s2Dur: 900,
+    s2TrigRadius: 46,
+    s2BlastRadius: 118,
+    s2Dmg: 28,
+    s2Knock: 14,
+    s2Stun: 42,
+    s2MaxCount: 3,
+    s2CrateDmg: 3,
+    ultMinDist: 30,
+    ultMaxDist: 300,
+    ultHp: 90,
+    ultDur: 600,
+    ultRange: 360,
+    ultFireInterval: 16,
+    ultDmg: 11,
+    ultShotSpd: 12.5,
+    ultShotLife: 48,
+    ultCrateDmg: 2,
+  },
   disabledPacks: [],
 };
 
@@ -656,20 +758,31 @@ export function sanitizeArenaBalance(raw: unknown): ArenaBalanceConfig {
       pack6.ultMinDist + 20
     );
   }
+  const pack7 = sanitizeSection(
+    src.pack7,
+    DEFAULT_ARENA_BALANCE.pack7,
+    ARENA_BALANCE_LIMITS.pack7
+  );
+  if (pack7.ultMaxDist < pack7.ultMinDist + 20) {
+    pack7.ultMaxDist = Math.min(
+      ARENA_BALANCE_LIMITS.pack7.ultMaxDist.max,
+      pack7.ultMinDist + 20
+    );
+  }
   const rawDisabled = Array.isArray(src.disabledPacks) ? src.disabledPacks : [];
   const disabledSet = new Set<number>();
   for (const item of rawDisabled) {
     const n = typeof item === 'number' ? item : Number(item);
-    if (Number.isInteger(n) && n >= 0 && n <= 6) {
+    if (Number.isInteger(n) && n >= 0 && n <= 7) {
       disabledSet.add(n);
     }
   }
-  // Never allow locking out all 7 characters at once.
-  if (disabledSet.size >= 7) {
+  // Never allow locking out all 8 characters at once.
+  if (disabledSet.size >= 8) {
     disabledSet.delete(0);
   }
   const disabledPacks = Array.from(disabledSet).sort((a, b) => a - b);
-  return { common, pack0, pack1, pack2, pack3, pack4, pack5, pack6, disabledPacks };
+  return { common, pack0, pack1, pack2, pack3, pack4, pack5, pack6, pack7, disabledPacks };
 }
 
 export function isPackDisabled(bal: ArenaBalanceConfig | undefined | null, packId: number): boolean {
@@ -679,7 +792,7 @@ export function isPackDisabled(bal: ArenaBalanceConfig | undefined | null, packI
 
 export function getFirstEnabledPack(
   bal: ArenaBalanceConfig | undefined | null,
-  totalPacks = 7
+  totalPacks = 8
 ): number {
   for (let i = 0; i < totalPacks; i++) {
     if (!isPackDisabled(bal, i)) return i;

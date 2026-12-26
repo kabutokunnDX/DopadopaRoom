@@ -74,7 +74,7 @@ const RAY_DIRS: ReadonlyArray<readonly [number, number]> = [
 const MAX_RAY_DIST = 260;
 
 function isRangedPack(packId: number): boolean {
-  return packId === 1 || packId === 2 || packId === 5 || packId === 6;
+  return packId === 1 || packId === 2 || packId === 5 || packId === 6 || packId === 7;
 }
 
 function randNormal(): number {
@@ -469,6 +469,30 @@ export function extractObservation(
       hx = bz.x - me.x;
       hy = bz.y - me.y;
       hDanger = 0.9;
+    }
+  }
+  const mns = S.mines ?? [];
+  for (let i = 0; i < mns.length; i++) {
+    const m = mns[i];
+    if (!isEnemyIndex(idx, m.o, ts)) continue;
+    const d = Math.hypot(m.x - me.x, m.y - me.y);
+    if (d < hDist) {
+      hDist = d;
+      hx = m.x - me.x;
+      hy = m.y - me.y;
+      hDanger = m.t >= m.armT ? 0.95 : 0.65;
+    }
+  }
+  const trs = S.turrets ?? [];
+  for (let i = 0; i < trs.length; i++) {
+    const tr = trs[i];
+    if (!isEnemyIndex(idx, tr.o, ts)) continue;
+    const d = Math.hypot(tr.x - me.x, tr.y - me.y);
+    if (d < hDist) {
+      hDist = d;
+      hx = tr.x - me.x;
+      hy = tr.y - me.y;
+      hDanger = 0.85;
     }
   }
   if (hDanger > 0) {

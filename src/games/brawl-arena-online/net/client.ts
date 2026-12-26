@@ -64,7 +64,20 @@ export interface LobbyStats {
 
 export type ServerSnapshot = Omit<
   SimState,
-  'seed' | 'nextEid' | 'ev' | 'balance' | 'rules' | 'crates' | 'items' | 'shots' | 'bombs' | 'decoys' | 'blackHoles' | 'blizzards'
+  | 'seed'
+  | 'nextEid'
+  | 'ev'
+  | 'balance'
+  | 'rules'
+  | 'crates'
+  | 'items'
+  | 'shots'
+  | 'bombs'
+  | 'decoys'
+  | 'blackHoles'
+  | 'blizzards'
+  | 'mines'
+  | 'turrets'
 > & {
   crates?: SimState['crates'];
   items?: SimState['items'];
@@ -73,6 +86,8 @@ export type ServerSnapshot = Omit<
   decoys?: SimState['decoys'];
   blackHoles?: SimState['blackHoles'];
   blizzards?: SimState['blizzards'];
+  mines?: SimState['mines'];
+  turrets?: SimState['turrets'];
   ev?: SimEvent[];
   acks?: number[];
   inactiveSlots?: number[];

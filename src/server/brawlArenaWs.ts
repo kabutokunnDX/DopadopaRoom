@@ -572,6 +572,8 @@ export function attachBrawlArenaServer(server: http.Server, app: express.Express
       decoys: sim.decoys.map((d) => ({ ...d })),
       blackHoles: sim.blackHoles.map((bh) => ({ ...bh })),
       blizzards: (sim.blizzards ?? []).map((bz) => ({ ...bz })),
+      mines: (sim.mines ?? []).map((m) => ({ ...m })),
+      turrets: (sim.turrets ?? []).map((tr) => ({ ...tr })),
       ...(includeCrates ? { crates: sim.crates.map((c) => ({ ...c })) } : {}),
       ...(full && sim.inactiveSlots ? { inactiveSlots: [...sim.inactiveSlots] } : {}),
       ...(full ? { balance: sim.balance, rules: sim.rules, full: true } : {}),

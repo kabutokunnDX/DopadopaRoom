@@ -259,6 +259,17 @@ function toViewSim(S: SimState): SimState {
       x: CFG.W - bz.x,
       y: CFG.H - bz.y,
     })),
+    mines: (S.mines ?? []).map((m) => ({
+      ...m,
+      x: CFG.W - m.x,
+      y: CFG.H - m.y,
+    })),
+    turrets: (S.turrets ?? []).map((tr) => ({
+      ...tr,
+      x: CFG.W - tr.x,
+      y: CFG.H - tr.y,
+      ang: tr.ang + Math.PI,
+    })),
   };
 }
 
@@ -279,6 +290,9 @@ function toViewEvent(e: SimEvent): SimEvent {
     case 'ov':
     case 'iceShield':
     case 'blizzard':
+    case 'ricochet':
+    case 'mine':
+    case 'turret':
     case 'ult':
     case 'item':
       return { ...e, x: CFG.W - e.x, y: CFG.H - e.y };
@@ -503,6 +517,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         cur.decoys = snap.decoys ?? [];
         cur.blackHoles = snap.blackHoles ?? [];
         cur.blizzards = snap.blizzards ?? [];
+        cur.mines = snap.mines ?? [];
+        cur.turrets = snap.turrets ?? [];
         cur.players = snap.players.map((sp, idx) =>
           sp ? clonePlayerState(sp) : cur.players[idx] ? clonePlayerState(cur.players[idx]) : clonePlayerState(snap.players[0])
         );
@@ -901,6 +917,45 @@ export const BattleView: React.FC<BattleViewProps> = ({
               });
             }
 
+            const aMns = first.snap.mines ?? [];
+            const bMns = second.snap.mines ?? [];
+            if (bMns.length === 0) {
+              s.mines = [];
+            } else {
+              const aMap = new Map<number, (typeof aMns)[number]>();
+              for (let k = 0; k < aMns.length; k++) aMap.set(aMns[k].id, aMns[k]);
+              s.mines = bMns.map((bMn) => {
+                const aMn = aMap.get(bMn.id);
+                if (!aMn) return { ...bMn };
+                return {
+                  ...bMn,
+                  t: aMn.t + (bMn.t - aMn.t) * alpha,
+                };
+              });
+            }
+
+            const aTrs = first.snap.turrets ?? [];
+            const bTrs = second.snap.turrets ?? [];
+            if (bTrs.length === 0) {
+              s.turrets = [];
+            } else {
+              const aMap = new Map<number, (typeof aTrs)[number]>();
+              for (let k = 0; k < aTrs.length; k++) aMap.set(aTrs[k].id, aTrs[k]);
+              s.turrets = bTrs.map((bTr) => {
+                const aTr = aMap.get(bTr.id);
+                if (!aTr) return { ...bTr };
+                let dAng = bTr.ang - aTr.ang;
+                while (dAng > Math.PI) dAng -= Math.PI * 2;
+                while (dAng < -Math.PI) dAng += Math.PI * 2;
+                return {
+                  ...bTr,
+                  t: aTr.t + (bTr.t - aTr.t) * alpha,
+                  hp: aTr.hp + (bTr.hp - aTr.hp) * alpha,
+                  ang: aTr.ang + dAng * alpha,
+                };
+              });
+            }
+
             s.items = second.snap.items ?? [];
           } else {
             const latest = buf[buf.length - 1];
@@ -925,6 +980,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             s.decoys = (latest.snap.decoys ?? []).map((d) => ({ ...d }));
             s.blackHoles = (latest.snap.blackHoles ?? []).map((bh) => ({ ...bh }));
             s.blizzards = (latest.snap.blizzards ?? []).map((bz) => ({ ...bz }));
+            s.mines = (latest.snap.mines ?? []).map((m) => ({ ...m }));
+            s.turrets = (latest.snap.turrets ?? []).map((tr) => ({ ...tr }));
             s.items = latest.snap.items ?? [];
           }
         }
